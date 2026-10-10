@@ -1,0 +1,3 @@
+# 司会者画面（/admin）のパスコード。ローカル開発用（空ならパスコードなしで入れます）
+# 本番は `npx wrangler secret put ADMIN_KEY` で設定してください
+ADMIN_KEY=

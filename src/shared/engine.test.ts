@@ -1,0 +1,344 @@
+import { describe, expect, it } from "vitest";
+import {
+  applyAction, buildView, cellErrors, completedLines, computeStandings, createGame, drawnNumbers,
+  GameError, loveCandidates, memoryNumbers, reachCount, spurtPool, type Action,
+} from "./engine";
+import type { Actor, Cell, Game } from "./types";
+
+const HOST: Actor = { role: "host" };
+const GUEST: Actor = { role: "guest" };
+
+const act = (g: Game, actor: Actor, action: Action) => applyAction(g, actor, action).game;
+const host = (g: Game, action: Action) => act(g, HOST, action);
+
+/** 1..24 を左上から順に並べたカード（中央は FREE） */
+const seqCard = (offset = 0): Cell[] => {
+  let n = offset;
+  return Array.from({ length: 25 }, (_, i) => (i === 12 ? null : ++n));
+};
+
+function join(g: Game, name: string, cells: Cell[]) {
+  const r = applyAction(g, GUEST, { type: "join", name });
+  const teamId = r.result!.teamId as string;
+  return { game: act(r.game, { role: "team", teamId }, { type: "card:confirm", cells }), teamId };
+}
+
+/** 抽選結果を固定するため、指定した数字を LOVEナンバーとして登録 → 発動 → 確定 の正規ルートで開放する */
+function open(g: Game, numbers: number[]): Game {
+  let game = g;
+  for (const n of numbers) {
+    if (!loveCandidates(game).some((c) => c.number === n)) {
+      game = host(game, { type: "memory:save", memory: { kind: "number", category: "テスト", title: `n${n}`, number: n, episode: "" } });
+    }
+  }
+  game = host(game, { type: "settings", loveMax: 10 });
+  game = host(game, { type: "stage:start", rule: "love", numbers });
+  return host(game, { type: "stage:commit" });
+}
+
+function started(cards: Cell[][] = [seqCard()]) {
+  let game = createGame({ title: "t" }, "TEST1");
+  const ids: string[] = [];
+  cards.forEach((cells, i) => {
+    const r = join(game, `team${i + 1}`, cells);
+    game = r.game;
+    ids.push(r.teamId);
+  });
+  return { game: host(game, { type: "start" }), ids };
+}
+
+describe("カード判定", () => {
+  it("中央FREEは最初から開放済みで、12ラインを判定する", () => {
+    const cells = seqCard();
+    expect(completedLines(cells, new Set())).toHaveLength(0);
+    // 3行目は 11,12,FREE,13,14
+    expect(completedLines(cells, new Set([11, 12, 13, 14]))).toHaveLength(1);
+    // 斜め: 1,7,FREE,18,24
+    expect(completedLines(cells, new Set([1, 7, 18, 24]))).toHaveLength(1);
+    const all = new Set(Array.from({ length: 24 }, (_, i) => i + 1));
+    expect(completedLines(cells, all)).toHaveLength(12);
+  });
+
+  it("リーチ数を数える", () => {
+    expect(reachCount(seqCard(), new Set([11, 12, 13]))).toBe(1);
+  });
+
+  it("範囲外と重複を検知する", () => {
+    const cells = seqCard();
+    cells[0] = 80;
+    cells[1] = 5;
+    const errors = cellErrors(cells, 1, 75);
+    expect(errors[0]).toBe("range");
+    expect(errors[1]).toBe("dup");
+    expect(errors[4]).toBe("dup");
+    expect(errors[12]).toBeNull();
+  });
+});
+
+describe("カード作成", () => {
+  it("重複・範囲外・未入力のカードは確定できない", () => {
+    const base = createGame({}, "TEST1");
+    const { game, result } = applyAction(base, GUEST, { type: "join", name: "A" });
+    const me: Actor = { role: "team", teamId: result!.teamId as string };
+    const dup = seqCard(); dup[0] = 2;
+    const out = seqCard(); out[0] = 76;
+    const blank = seqCard(); blank[3] = null;
+    for (const cells of [dup, out, blank]) {
+      expect(() => act(game, me, { type: "card:confirm", cells })).toThrow(GameError);
+    }
+    const ok = act(game, me, { type: "card:confirm", cells: seqCard() });
+    expect(ok.teams[0].confirmed).toBe(true);
+    // 開始後は編集に戻せない
+    const playing = host(ok, { type: "start" });
+    expect(() => act(playing, me, { type: "card:edit" })).toThrow(GameError);
+  });
+
+  it("チーム名の重複と開始後の参加を拒否する", () => {
+    const { game } = started();
+    expect(() => act(game, GUEST, { type: "join", name: "late" })).toThrow(/始まっています/);
+    const lobby = createGame({}, "TEST1");
+    const one = act(lobby, GUEST, { type: "join", name: "A" });
+    expect(() => act(one, GUEST, { type: "join", name: "A" })).toThrow(/同じ名前/);
+  });
+});
+
+describe("通常抽選", () => {
+  it("全数字を1回ずつ、重複なく抽選する", () => {
+    let { game } = started();
+    game = host(game, { type: "settings", winLines: 3 });
+    for (let i = 0; i < 75; i++) {
+      if (game.status === "won") game = host(game, { type: "continue" });
+      game = host(game, { type: "draw", expectSeq: game.draws.length });
+    }
+    const drawn = drawnNumbers(game);
+    expect(drawn).toHaveLength(75);
+    expect(new Set(drawn).size).toBe(75);
+    expect(Math.min(...drawn)).toBe(1);
+    expect(Math.max(...drawn)).toBe(75);
+    if (game.status === "won") game = host(game, { type: "continue" });
+    expect(() => host(game, { type: "draw" })).toThrow(/すべての数字/);
+  });
+
+  it("二重送信（古い expectSeq）を拒否する", () => {
+    const { game } = started();
+    const next = host(game, { type: "draw", expectSeq: 0 });
+    expect(() => host(next, { type: "draw", expectSeq: 0 })).toThrow(/古く/);
+  });
+
+  it("停止中は抽選できない", () => {
+    const { game } = started();
+    const paused = host(game, { type: "pause" });
+    expect(() => host(paused, { type: "draw" })).toThrow(GameError);
+    expect(host(host(paused, { type: "resume" }), { type: "draw" }).draws).toHaveLength(1);
+  });
+});
+
+describe("二人にまつわる数字", () => {
+  it("日付は月と日に分け、重複をまとめ、範囲外に印を付ける", () => {
+    let g = createGame({}, "TEST1");
+    g = host(g, { type: "settings", max: 50 });
+    g = host(g, { type: "memory:save", memory: { kind: "date", category: "誕生日", title: "A", month: 5, day: 12, episode: "e1" } });
+    g = host(g, { type: "memory:save", memory: { kind: "date", category: "入籍日", title: "B", month: 12, day: 12, episode: "e2" } });
+    g = host(g, { type: "memory:save", memory: { kind: "number", category: "年数", title: "C", number: 77, episode: "" } });
+    expect(memoryNumbers(g.memories[0])).toEqual([5, 12]);
+    expect(memoryNumbers(g.memories[1])).toEqual([12]);
+    const c = loveCandidates(g);
+    expect(c.map((x) => x.number)).toEqual([5, 12, 77]);
+    expect(c[1].notes).toHaveLength(2);
+    expect(c[2].inRange).toBe(false);
+    expect(() => host(g, { type: "memory:save", memory: { kind: "date", month: 13, day: 1 } })).toThrow(GameError);
+  });
+});
+
+describe("特殊ルール", () => {
+  const setup = () => {
+    let { game, ids } = started();
+    game = host(game, { type: "memory:save", memory: { kind: "date", category: "入籍日", title: "入籍記念日", month: 11, day: 22, episode: "いい夫婦の日" } });
+    game = host(game, { type: "memory:save", memory: { kind: "number", category: "ラッキー", title: "L", number: 75, episode: "" } });
+    game = host(game, { type: "memory:save", memory: { kind: "number", category: "年数", title: "Y", number: 120, episode: "" } });
+    return { game, ids };
+  };
+
+  it("LOVEナンバー: 未抽選・範囲内だけを開放し、同じ数字は1回だけ開放する", () => {
+    let { game } = setup();
+    game = open(game, [11]);
+    game = host(game, { type: "stage:start", rule: "love", numbers: [11, 22, 120, 22] });
+    expect(game.stage!.items.map((i) => i.status)).toEqual(["already", "new", "out"]);
+    game = host(game, { type: "stage:commit" });
+    expect(game.draws.at(-1)!.opened).toEqual([22]);
+    expect(drawnNumbers(game)).toEqual([11, 22]);
+  });
+
+  it("LOVEナンバー: 上限個数と未登録の数字を拒否する", () => {
+    let { game } = setup();
+    game = host(game, { type: "settings", loveMax: 2 });
+    expect(() => host(game, { type: "stage:start", rule: "love", numbers: [11, 22, 75] })).toThrow(/2個まで/);
+    expect(() => host(game, { type: "stage:start", rule: "love", numbers: [40] })).toThrow(/登録されていない/);
+  });
+
+  it("運命の数字: 最大6個を一斉開放し、既出は開放数に含めない", () => {
+    let { game } = setup();
+    expect(() => host(game, { type: "destiny:set", groom: [1, 2, 3, 4], bride: [] })).toThrow(/3個まで/);
+    expect(() => host(game, { type: "destiny:set", groom: [76], bride: [] })).toThrow(GameError);
+    game = host(game, { type: "destiny:set", groom: [1, 2, 3], bride: [3, 4, 11] });
+    game = open(game, [11]);
+    game = host(game, { type: "stage:start", rule: "destiny" });
+    expect(game.stage!.items).toHaveLength(5);
+    expect(game.stage!.items.find((i) => i.number === 3)!.label).toBe("新郎＆新婦");
+    game = host(game, { type: "stage:commit" });
+    const ev = game.draws.at(-1)!;
+    expect(ev.opened).toEqual([1, 2, 3, 4]);
+    expect(ev.items.find((i) => i.number === 11)!.status).toBe("already");
+  });
+
+  it("記念日: 月と日を一斉に開放する", () => {
+    let { game } = setup();
+    game = host(game, { type: "stage:start", rule: "anniversary", memoryId: game.memories[0].id });
+    game = host(game, { type: "stage:commit" });
+    expect(game.draws.at(-1)!.opened).toEqual([11, 22]);
+    expect(game.draws.at(-1)!.message).toBe("いい夫婦の日");
+  });
+
+  it("前後賞: 範囲外と抽選済みを除外する", () => {
+    let { game } = setup();
+    game = host(game, { type: "stage:start", rule: "neighbors", base: 75 });
+    game = host(game, { type: "stage:commit" });
+    expect(game.draws.at(-1)!.opened.sort()).toEqual([74, 75]);
+    expect(game.draws.at(-1)!.items.find((i) => i.number === 76)!.status).toBe("out");
+    game = host(game, { type: "stage:start", rule: "neighbors", base: 73 });
+    game = host(game, { type: "stage:commit" });
+    expect(game.draws.at(-1)!.opened.sort()).toEqual([72, 73]);
+    expect(() => host(game, { type: "stage:start", rule: "neighbors", base: 0 })).toThrow(GameError);
+  });
+
+  it("クイズ: 正解を開放し、同じ問題は再出題できない", () => {
+    let { game } = setup();
+    expect(() => host(game, { type: "quiz:save", quiz: { question: "Q", answer: 99 } })).toThrow(GameError);
+    game = host(game, { type: "quiz:save", quiz: { question: "何分遅刻した？", answer: 15, episode: "ep" } });
+    const quizId = game.quizzes[0].id;
+    game = host(game, { type: "stage:start", rule: "quiz", quizId });
+    // 正解発表前は、参加者のビューに正解が含まれない
+    const before = buildView(game, GUEST);
+    expect(before.stage!.question).toBe("何分遅刻した？");
+    expect(JSON.stringify(before)).not.toContain('"number":15');
+    game = host(game, { type: "stage:next" });
+    expect(buildView(game, GUEST).stage!.items[0].number).toBe(15);
+    game = host(game, { type: "stage:commit" });
+    expect(game.draws.at(-1)!.opened).toEqual([15]);
+    expect(() => host(game, { type: "stage:start", rule: "quiz", quizId })).toThrow(/出題済み/);
+    // 取り消せば再出題できる
+    game = host(game, { type: "undo" });
+    expect(host(game, { type: "stage:start", rule: "quiz", quizId }).stage).not.toBeNull();
+  });
+
+  it("ラストスパート: 記念日数字の前後も選べ、発動回数に上限がある", () => {
+    let { game } = setup();
+    expect(spurtPool(game).map((p) => p.number)).toEqual([10, 11, 12, 21, 22, 23, 75]);
+    expect(() => host(game, { type: "stage:start", rule: "lastSpurt", numbers: [50] })).toThrow(/選択できない/);
+    game = host(game, { type: "stage:start", rule: "lastSpurt", numbers: [10, 11, 12] });
+    game = host(game, { type: "stage:commit" });
+    expect(game.draws.at(-1)!.opened).toEqual([10, 11, 12]);
+    expect(() => host(game, { type: "stage:start", rule: "lastSpurt", numbers: [22] })).toThrow(/使い切り/);
+  });
+
+  it("無効にしたルールと、演出中の通常抽選を拒否する", () => {
+    let { game } = setup();
+    const off = host(game, { type: "settings", rules: { neighbors: false } });
+    expect(() => host(off, { type: "stage:start", rule: "neighbors", base: 10 })).toThrow(/無効/);
+    game = host(game, { type: "stage:start", rule: "neighbors", base: 10 });
+    expect(() => host(game, { type: "draw" })).toThrow(/演出中/);
+    expect(host(game, { type: "stage:cancel" }).stage).toBeNull();
+  });
+});
+
+describe("勝敗判定", () => {
+  it("同じ抽選イベントで到達したチームは同着になり、ゲームが停止する", () => {
+    // A: 1行目=1..5 / B: 1行目=5,4,3,2,1 → 同じ数字で同時に1ライン
+    const a = seqCard();
+    const b = seqCard();
+    [b[0], b[1], b[3], b[4]] = [5, 4, 2, 1];
+    const c = seqCard(30);
+    let { game, ids } = started([a, b, c]);
+    game = host(game, { type: "settings", loveMax: 10 });
+    game = open(game, [1, 2, 3, 4]);
+    expect(game.status).toBe("playing");
+    // この時点では winLines=3 なので、1ラインにしてから検証する
+    game = host(host(game, { type: "reset" }), { type: "settings", winLines: 1 });
+    game = host(game, { type: "start" });
+    game = open(game, [1, 2, 3, 4]);
+    expect(game.status).toBe("playing");
+    game = open(game, [5]);
+    expect(game.status).toBe("won");
+    const view = buildView(game, GUEST);
+    expect(view.newWinners.sort()).toEqual([ids[0], ids[1]].sort());
+    expect(view.teams.filter((t) => t.rank === 1)).toHaveLength(2);
+    expect(() => host(game, { type: "draw" })).toThrow(GameError);
+
+    // 継続すると、次に到達したチームは 3位（同着2チームの次）になる
+    game = host(game, { type: "continue" });
+    game = open(game, [31, 32, 33, 34, 35]);
+    expect(game.status).toBe("won");
+    expect(buildView(game, GUEST).teams.find((t) => t.id === ids[2])!.rank).toBe(3);
+    expect(host(game, { type: "finish" }).status).toBe("finished");
+  });
+
+  it("直前の抽選を取り消すと、カード状態と勝敗が再計算される", () => {
+    let { game, ids } = started([seqCard()]);
+    game = host(host(game, { type: "reset" }), { type: "settings", winLines: 1 });
+    game = host(game, { type: "start" });
+    game = open(game, [1, 2, 3, 4]);
+    game = open(game, [5]);
+    expect(game.status).toBe("won");
+    game = host(game, { type: "undo", expectSeq: game.draws.length });
+    expect(game.status).toBe("playing");
+    expect(drawnNumbers(game)).toEqual([1, 2, 3, 4]);
+    expect(computeStandings(game).achieved[ids[0]]).toBeUndefined();
+    const view = buildView(game, GUEST);
+    expect(view.teams[0].lines).toBe(0);
+    expect(view.teams[0].mask!.filter(Boolean)).toHaveLength(5);
+    // 取り消した数字は再び抽選対象に戻る
+    game = open(game, [5]);
+    expect(game.status).toBe("won");
+    expect(game.draws.filter((d) => d.cancelled)).toHaveLength(1);
+  });
+});
+
+describe("権限と公開範囲", () => {
+  it("参加者は抽選・設定変更・進行操作ができない", () => {
+    const { game, ids } = started();
+    const team: Actor = { role: "team", teamId: ids[0] };
+    for (const type of ["draw", "settings", "start", "undo", "stage:start", "finish", "reset", "team:remove", "memory:save"]) {
+      expect(() => act(game, team, { type }), type).toThrow(/司会者だけ/);
+      expect(() => act(game, GUEST, { type }), type).toThrow(/司会者だけ/);
+    }
+  });
+
+  it("参加者のビューに秘密情報（トークン・未公開の数字・他チームのカード）を含めない", () => {
+    let { game, ids } = started([seqCard(), seqCard(30)]);
+    game = host(game, { type: "memory:save", memory: { kind: "number", category: "x", title: "ひみつの数字", number: 64, episode: "ないしょ" } });
+    const json = JSON.stringify(buildView(game, { role: "team", teamId: ids[0] }));
+    expect(json).not.toContain(game.teams[0].token);
+    expect(json).not.toContain("ひみつの数字");
+    const view = buildView(game, { role: "team", teamId: ids[0] });
+    expect(view.me!.cells).toEqual(seqCard());
+    expect(view.teams[1].cells).toBeUndefined();
+    expect(view.host).toBeUndefined();
+    expect(buildView(game, HOST).host!.memories).toHaveLength(1);
+  });
+
+  it("エピソード非公開の設定では、本文を参加者に渡さない", () => {
+    let { game } = started();
+    game = host(game, { type: "memory:save", memory: { kind: "number", category: "x", title: "T", number: 64, episode: "ないしょの話" } });
+    game = host(game, { type: "settings", showEpisodes: false });
+    game = open(game, [64]);
+    expect(JSON.stringify(buildView(game, GUEST))).not.toContain("ないしょの話");
+    expect(JSON.stringify(buildView(game, HOST))).toContain("ないしょの話");
+  });
+
+  it("チーム名を伏せると、他の参加者には仮の名前で表示される", () => {
+    let { game, ids } = started([seqCard(), seqCard(30)]);
+    game = host(game, { type: "team:hide", teamId: ids[1], hidden: true });
+    expect(buildView(game, GUEST).teams[1].name).toBe("チーム2");
+    expect(buildView(game, { role: "team", teamId: ids[1] }).me!.name).toBe("team2");
+  });
+});

@@ -1,0 +1,189 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", system-ui, sans-serif;
+  --font-display: "Playfair Display", "Zen Maru Gothic", serif;
+
+  --color-night-950: #100920;
+  --color-night-900: #190f2e;
+  --color-night-800: #24163f;
+  --color-night-700: #33215a;
+  --color-night-600: #473078;
+  --color-cream: #fdf6e8;
+  --color-mute: #b8accd;
+  --color-gold: #f6d48f;
+  --color-gold-deep: #dba53f;
+  --color-rose: #ff86a8;
+  --color-rose-deep: #e9517f;
+  --color-mint: #7fe6c2;
+  --color-ink: #2a1a45;
+
+  --animate-pop: pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  --animate-rise: rise 0.45s ease-out both;
+  --animate-stamp: stamp 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  --animate-glow: glow 1.8s ease-in-out infinite;
+  --animate-float: float 5s ease-in-out infinite;
+  --animate-shake: shake 0.12s linear infinite;
+  --animate-fade: fade 0.3s ease-out both;
+  --animate-sheet: sheet 0.3s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+@keyframes pop {
+  from { transform: scale(0.2); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes rise {
+  from { transform: translateY(14px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes stamp {
+  0% { transform: scale(2.4) rotate(-18deg); opacity: 0; }
+  60% { transform: scale(0.9) rotate(4deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+@keyframes glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(246 212 143 / 0.55); }
+  50% { box-shadow: 0 0 0 10px rgb(246 212 143 / 0); }
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+@keyframes shake {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  25% { transform: translate(-2px, 1px) rotate(-1.5deg); }
+  75% { transform: translate(2px, -1px) rotate(1.5deg); }
+}
+@keyframes fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes sheet {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+html {
+  background: var(--color-night-950);
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  color: var(--color-cream);
+  background:
+    radial-gradient(60rem 36rem at 12% -10%, rgb(233 81 127 / 0.22), transparent 60%),
+    radial-gradient(52rem 34rem at 100% 0%, rgb(219 165 63 / 0.16), transparent 60%),
+    radial-gradient(60rem 40rem at 50% 115%, rgb(71 48 120 / 0.55), transparent 65%),
+    var(--color-night-950);
+  background-attachment: fixed;
+  -webkit-tap-highlight-color: transparent;
+}
+button { cursor: pointer; font: inherit; color: inherit; }
+button:disabled { cursor: not-allowed; }
+input, textarea, select { font: inherit; }
+:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+
+/* ガラス調のパネル */
+.glass {
+  background: linear-gradient(160deg, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0.04));
+  border: 1px solid rgb(255 255 255 / 0.12);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.08);
+  backdrop-filter: blur(10px);
+}
+
+.field {
+  width: 100%;
+  border-radius: 0.9rem;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  background: rgb(0 0 0 / 0.28);
+  color: var(--color-cream);
+  padding: 0.7rem 0.9rem;
+  /* iOS で入力時に画面が拡大しないよう 16px 以上にする */
+  font-size: 16px;
+}
+.field::placeholder { color: rgb(184 172 205 / 0.6); }
+.field:focus { outline: none; border-color: var(--color-gold); box-shadow: 0 0 0 3px rgb(246 212 143 / 0.2); }
+
+/* 金色のグラデーション文字 */
+.text-gilded {
+  background: linear-gradient(180deg, #fff3d6 0%, var(--color-gold) 45%, var(--color-gold-deep) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ビンゴカードのマス */
+.cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 22%;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--color-ink);
+  background: linear-gradient(160deg, #fffaf0, #f3e6cf);
+  box-shadow: inset 0 -3px 0 rgb(42 26 69 / 0.12), 0 2px 6px rgb(0 0 0 / 0.25);
+  user-select: none;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.cell-empty {
+  background: rgb(255 255 255 / 0.07);
+  color: rgb(255 255 255 / 0.35);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.14);
+  border: none;
+}
+.cell-open {
+  color: #fff;
+  background: linear-gradient(160deg, var(--color-rose), var(--color-rose-deep));
+  box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.18), 0 2px 10px rgb(233 81 127 / 0.45);
+}
+.cell-line {
+  color: var(--color-ink);
+  background: linear-gradient(160deg, #fff1c9, var(--color-gold) 55%, var(--color-gold-deep));
+  box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.16), 0 2px 14px rgb(246 212 143 / 0.6);
+}
+.cell-selected {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 3px var(--color-gold), 0 6px 18px rgb(246 212 143 / 0.45);
+  z-index: 1;
+}
+
+/* 数字ボール */
+.ball {
+  display: inline-grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--color-ink);
+  background: radial-gradient(circle at 32% 28%, #fff, #ffe9b8 38%, var(--color-gold-deep) 100%);
+  box-shadow: inset 0 -0.14em 0.2em rgb(0 0 0 / 0.22), 0 0.18em 0.6em rgb(0 0 0 / 0.35);
+}
+.ball-rose {
+  color: #fff;
+  background: radial-gradient(circle at 32% 28%, #ffd3df, var(--color-rose) 40%, var(--color-rose-deep) 100%);
+}
+.ball-dim {
+  color: rgb(255 255 255 / 0.55);
+  background: rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.18);
+}
+.ball-hidden {
+  color: var(--color-gold);
+  background: rgb(246 212 143 / 0.08);
+  box-shadow: inset 0 0 0 2px rgb(246 212 143 / 0.5);
+  border-style: dashed;
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

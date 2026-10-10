@@ -1,0 +1,426 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { completedLines, FREE_INDEX, isOpen, RULE_ICONS, RULE_LABELS, sortStandings, type CellError } from "../shared/engine";
+import type { Cell, DrawEvent, DrawItem, GameView, Note, RuleType, StageView } from "../shared/types";
+import { usePrefs, type Scope } from "./prefs";
+import { sfx } from "./sound";
+import { Badge, Button, cx } from "./ui";
+import type { Reveal } from "./useGame";
+
+/* ------------------------------ 数字ボール ------------------------------ */
+
+export function Ball({ n, tone = "gold", className, animate }: {
+  n: ReactNode; tone?: "gold" | "rose" | "dim" | "hidden"; className?: string; animate?: boolean;
+}) {
+  return (
+    <span className={cx(
+      "ball w-[2.1em] shrink-0 tabular-nums",
+      tone === "rose" && "ball-rose", tone === "dim" && "ball-dim", tone === "hidden" && "ball-hidden",
+      animate && "animate-pop", className,
+    )}>
+      <span className="text-[0.95em]">{n}</span>
+    </span>
+  );
+}
+
+const ITEM_STATUS: Record<DrawItem["status"], string | null> = { new: null, already: "抽選済み", out: "範囲外" };
+
+function NoteList({ notes, big }: { notes: Note[]; big?: boolean }) {
+  if (notes.length === 0) return null;
+  return (
+    <ul className={cx("space-y-1.5", big ? "text-[0.5em]" : "text-sm")}>
+      {notes.map((note, i) => (
+        <li key={i} className="leading-snug">
+          <span className="font-bold text-gold">{note.title}</span>
+          {note.detail && <span className="ml-1.5 text-mute">{note.detail}</span>}
+          {note.episode && <p className="text-cream/90">{note.episode}</p>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** 発表された数字の並び。未公開分は「?」で枠だけ見せる */
+function ItemRow({ items, total, big }: { items: DrawItem[]; total?: number; big?: boolean }) {
+  const hidden = Math.max(0, (total ?? items.length) - items.length);
+  return (
+    <div className="flex flex-wrap items-start justify-center gap-[0.5em]">
+      {items.map((it) => (
+        <div key={it.number} className="animate-pop flex w-[2.6em] flex-col items-center gap-[0.2em]">
+          <Ball n={it.number} tone={it.status === "new" ? "gold" : "dim"} />
+          {(it.label || ITEM_STATUS[it.status]) && (
+            <span className={cx("text-center leading-tight font-bold", big ? "text-[0.3em]" : "text-[11px]", it.status === "new" ? "text-rose" : "text-mute")}>
+              {[it.label, ITEM_STATUS[it.status]].filter(Boolean).join("・")}
+            </span>
+          )}
+        </div>
+      ))}
+      {Array.from({ length: hidden }, (_, i) => (
+        <div key={`h${i}`} className="flex w-[2.6em] justify-center">
+          <Ball n="?" tone="hidden" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const RuleTitle = ({ type, title, big }: { type: RuleType; title?: string; big?: boolean }) => (
+  <p className={cx("font-black tracking-wide", big ? "text-[0.62em]" : "text-base", type === "normal" ? "text-mute" : "text-gilded")}>
+    <span className="mr-[0.3em]" aria-hidden>{RULE_ICONS[type]}</span>
+    {title ?? RULE_LABELS[type]}
+  </p>
+);
+
+/**
+ * 演出中の特殊ルール、または確定した抽選イベントの表示。
+ * big は会場スクリーン用（親要素の font-size に比例して全体が大きくなる）。
+ */
+export function EventShow({ event, stage, big, className }: { event?: DrawEvent; stage?: StageView | null; big?: boolean; className?: string }) {
+  const src = stage ?? event;
+  if (!src) return null;
+  const type: RuleType = stage ? stage.rule : (event as DrawEvent).type;
+  const notes = src.items.flatMap((it) => it.notes.map((n) => ({ ...n, title: `${it.number}｜${n.title}` })));
+  return (
+    <div className={cx("flex flex-col items-center gap-[0.45em] text-center", className)}>
+      <RuleTitle type={type} title={src.title} big={big} />
+      {src.subtitle && <p className={cx("font-bold text-cream/90", big ? "text-[0.42em]" : "text-sm")}>{src.subtitle}</p>}
+      {src.question && (
+        <p className={cx("rounded-[1em] bg-white/8 px-[1em] py-[0.6em] font-black leading-snug", big ? "text-[0.6em]" : "text-lg")}>
+          <span className="mr-[0.3em] text-rose">Q.</span>{src.question}
+        </p>
+      )}
+      <ItemRow items={src.items} total={stage?.total} big={big} />
+      {src.message && <p className={cx("max-w-[34em] leading-relaxed text-cream/90", big ? "text-[0.45em]" : "text-sm")}>{src.message}</p>}
+      <div className="max-w-[40em] text-left"><NoteList notes={notes} big={big} /></div>
+      {stage && stage.step < stage.total && (
+        <p className={cx("animate-pulse font-bold text-mute", big ? "text-[0.36em]" : "text-xs")}>
+          {stage.step === 0 ? "まもなく発表…" : `あと ${stage.total - stage.step} 個…`}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------ ビンゴカード ------------------------------ */
+
+export function BingoCard({ cells, drawn, fresh, selected, errors, onCell, className }: {
+  cells: Cell[];
+  drawn?: Set<number>;
+  /** 直前の抽選で開いた数字（スタンプ演出を付ける） */
+  fresh?: Set<number>;
+  selected?: number | null;
+  errors?: (CellError | null)[];
+  onCell?: (index: number) => void;
+  className?: string;
+}) {
+  const open = drawn ?? new Set<number>();
+  const lineCells = useMemo(() => new Set(completedLines(cells, open).flat()), [cells, open]);
+  return (
+    <div className={cx("@container", className)}>
+      <div className="glass grid grid-cols-5 gap-[2.2cqw] rounded-[6cqw] p-[3.4cqw]">
+        {cells.map((value, i) => {
+          const free = i === FREE_INDEX;
+          const opened = drawn != null && isOpen(cells, i, open);
+          const inLine = opened && lineCells.has(i);
+          const isFresh = value != null && fresh?.has(value);
+          const label = free ? "FREE（開放済み）" : value == null ? "未入力" : `${value}${inLine ? " ライン完成" : opened ? " 開放済み" : ""}`;
+          const body = free ? (
+            <span className="flex flex-col items-center leading-none">
+              <span className="text-[6cqw]" aria-hidden>♥</span>
+              <span className="text-[3.2cqw] tracking-widest">FREE</span>
+            </span>
+          ) : (
+            <>
+              <span className="text-[7.4cqw] tabular-nums">{value ?? "+"}</span>
+              {opened && (
+                <span className={cx("absolute top-[6%] right-[9%] text-[3.4cqw]", isFresh && "animate-stamp")} aria-hidden>
+                  {inLine ? "★" : "♥"}
+                </span>
+              )}
+              {errors?.[i] && <span className="absolute -top-1 -right-1 grid size-[5cqw] place-items-center rounded-full bg-[#ff5a6b] text-[3cqw] text-white">!</span>}
+            </>
+          );
+          const cls = cx(
+            "cell",
+            value == null && !free && "cell-empty",
+            (opened || (free && drawn == null)) && "cell-open",
+            inLine && "cell-line",
+            isFresh && "animate-pop",
+            selected === i && "cell-selected",
+            errors?.[i] && "ring-2 ring-[#ff5a6b]",
+          );
+          return onCell && !free ? (
+            <button key={i} type="button" className={cls} aria-label={label} aria-pressed={selected === i} onClick={() => onCell(i)}>{body}</button>
+          ) : (
+            <div key={i} className={cls} aria-label={label} role="img">{body}</div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** 開放済みマスの配置だけを示す小さなカード（数字は見せない） */
+export function MiniMask({ mask, className }: { mask: boolean[] | null; className?: string }) {
+  if (!mask) return null;
+  return (
+    <span className={cx("grid w-[2.6em] shrink-0 grid-cols-5 gap-[2px]", className)} aria-hidden>
+      {mask.map((on, i) => <span key={i} className={cx("aspect-square rounded-[2px]", on ? "bg-rose" : "bg-white/15")} />)}
+    </span>
+  );
+}
+
+/* ------------------------------ 抽選ボード・履歴 ------------------------------ */
+
+/** すべての数字の一覧。抽選済みは塗りつぶし、直前に出た数字は金色で示す */
+export function NumberBoard({ view, className }: { view: GameView; className?: string }) {
+  const drawn = new Set(view.drawn);
+  const latest = new Set(view.draws.filter((d) => !d.cancelled).at(-1)?.opened ?? []);
+  const numbers = Array.from({ length: view.settings.max - view.settings.min + 1 }, (_, i) => view.settings.min + i);
+  return (
+    <div className={cx("@container", className)}>
+      <div className="grid grid-cols-10 gap-[1.2cqw]">
+        {numbers.map((n) => {
+          const on = drawn.has(n);
+          return (
+            <span
+              key={n}
+              aria-label={`${n}${on ? " 抽選済み" : ""}`}
+              className={cx(
+                "grid aspect-square place-items-center rounded-full text-[3.6cqw] tabular-nums transition",
+                latest.has(n) ? "bg-gold font-black text-ink shadow-[0_0_12px_rgb(246_212_143/0.7)]"
+                  : on ? "bg-rose-deep font-black text-white"
+                  : "bg-white/5 font-medium text-white/30",
+              )}
+            >
+              {n}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** 抽選イベントの履歴（新しい順） */
+export function HistoryList({ view, showCancelled }: { view: GameView; showCancelled?: boolean }) {
+  const events = view.draws.filter((d) => showCancelled || !d.cancelled).reverse();
+  if (events.length === 0) return <p className="py-4 text-center text-sm text-mute">まだ抽選されていません</p>;
+  return (
+    <ol className="space-y-1.5">
+      {events.map((d) => (
+        <li key={d.seq} className={cx("flex items-center gap-2.5 rounded-xl bg-white/5 px-3 py-2 text-sm", d.cancelled && "opacity-50")}>
+          <span className="w-7 shrink-0 text-xs tabular-nums text-mute">#{d.seq}</span>
+          <span aria-hidden>{RULE_ICONS[d.type]}</span>
+          <span className={cx("min-w-0 flex-1 truncate font-bold", d.cancelled && "line-through")}>{RULE_LABELS[d.type]}</span>
+          {d.cancelled && <Badge>取消</Badge>}
+          <span className="flex shrink-0 flex-wrap justify-end gap-1 text-[13px]">
+            {d.opened.length === 0 && <span className="text-xs text-mute">開放なし</span>}
+            {d.opened.map((n) => <Ball key={n} n={n} tone={d.type === "normal" ? "rose" : "gold"} />)}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/* ------------------------------ 順位表 ------------------------------ */
+
+const MEDALS = ["🥇", "🥈", "🥉"];
+
+export function Standings({ view, meId, big, limit }: { view: GameView; meId?: string; big?: boolean; limit?: number }) {
+  const teams = sortStandings(view.teams);
+  const list = limit ? teams.slice(0, limit) : teams;
+  const win = view.settings.winLines;
+  if (teams.length === 0) return <p className="py-4 text-center text-sm text-mute">カードを確定したチームがまだありません</p>;
+  return (
+    <ol className={cx("space-y-[0.45em]", big ? "text-[1em]" : "text-sm")}>
+      {list.map((t) => (
+        <li
+          key={t.id}
+          className={cx(
+            "flex items-center gap-[0.7em] rounded-[1em] px-[0.8em] py-[0.55em]",
+            t.rank ? "bg-gold/15 ring-1 ring-gold/50" : t.id === meId ? "bg-rose/15 ring-1 ring-rose/50" : "bg-white/5",
+          )}
+        >
+          <span className="w-[2em] shrink-0 text-center text-[1.15em] font-black">
+            {t.rank ? (MEDALS[t.rank - 1] ?? `${t.rank}位`) : <span className="text-[0.75em] text-mute">—</span>}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-bold">
+              {t.name}
+              {t.id === meId && <span className="ml-1.5 text-[0.75em] text-rose">（あなた）</span>}
+            </span>
+            <span className="flex flex-wrap items-center gap-[0.4em] text-[0.78em] text-mute">
+              {t.rank ? <span className="font-bold text-gold">{t.rank}位 ビンゴ達成</span> : t.reach > 0 && <span className="font-bold text-rose">リーチ {t.reach}</span>}
+            </span>
+          </span>
+          <MiniMask mask={t.mask} />
+          <span className="w-[4.6em] shrink-0 text-right font-black tabular-nums">
+            <span className="text-[1.3em]">{t.lines}</span>
+            <span className="text-[0.75em] text-mute"> / {win} ライン</span>
+          </span>
+        </li>
+      ))}
+      {limit && teams.length > limit && <li className="text-center text-[0.8em] text-mute">ほか {teams.length - limit} チーム</li>}
+    </ol>
+  );
+}
+
+/* ------------------------------ 発表の演出 ------------------------------ */
+
+/** 効果音の設定が ON のときだけ鳴らす */
+export function useSfx(scope: Scope) {
+  const { sound } = usePrefs(scope);
+  return useMemo(() => {
+    const wrap = <A extends unknown[]>(fn: (...a: A) => void) => (...a: A) => void (sound && fn(...a));
+    return { roll: wrap(sfx.roll), reveal: wrap(sfx.reveal), step: wrap(sfx.step), open: wrap(sfx.open), win: wrap(sfx.win) };
+  }, [sound]);
+}
+
+function RollingNumber({ min, max }: { min: number; max: number }) {
+  const [n, setN] = useState(min);
+  useEffect(() => {
+    const timer = setInterval(() => setN(min + Math.floor(Math.random() * (max - min + 1))), 55);
+    return () => clearInterval(timer);
+  }, [min, max]);
+  return <>{n}</>;
+}
+
+/** 全画面の発表演出（ドラムロール → 数字 → カードへ反映）。音もここで鳴らす */
+export function RevealOverlay({ reveal, view, scope, rollMs }: { reveal: Reveal | null; view: GameView; scope: Scope; rollMs: number }) {
+  const play = useSfx(scope);
+  const phase = reveal?.phase;
+  const seq = reveal?.event.seq;
+  useEffect(() => {
+    if (phase === "roll") play.roll(rollMs);
+    else if (phase === "show") play.reveal();
+    else if (phase === "open") play.open();
+    // 演出の段階が変わった瞬間にだけ鳴らす
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, seq]);
+  if (!reveal) return null;
+  const { event } = reveal;
+  const item = event.items[0];
+  return (
+    <div className="animate-fade fixed inset-0 z-40 grid place-items-center bg-night-950/90 p-6 backdrop-blur-md" aria-live="assertive">
+      {reveal.phase === "open" ? (
+        <div className="text-[clamp(2.2rem,9vmin,7rem)]">
+          <p className="animate-stamp text-gilded text-center font-display text-[1.5em] font-black italic">OPEN!</p>
+          <EventShow event={{ ...event, items: event.items.filter((it) => it.status === "new"), message: undefined }} big />
+          {event.opened.length === 0 && <p className="mt-[0.5em] text-center text-[0.45em] text-mute">新しく開く数字はありませんでした</p>}
+        </div>
+      ) : (
+        <div className="flex flex-col items-center gap-[0.35em] text-center text-[clamp(2.6rem,13vmin,9rem)]">
+          <p className="text-[0.3em] font-black tracking-[0.3em] text-mute">{reveal.phase === "roll" ? "抽選中…" : "出ました！"}</p>
+          {reveal.phase === "roll" ? (
+            <Ball n={<RollingNumber min={view.settings.min} max={view.settings.max} />} className="animate-shake text-[2em] opacity-90" />
+          ) : (
+            <Ball n={item.number} className="animate-pop text-[2em] shadow-[0_0_80px_rgb(246_212_143/0.6)]" />
+          )}
+          {reveal.phase === "show" && item.notes.length > 0 && (
+            <div className="animate-rise mt-[0.3em] max-w-[18em] rounded-[0.6em] bg-white/8 px-[0.7em] py-[0.45em] text-left text-[0.56em]">
+              <p className="mb-[0.2em] text-[0.5em] font-black text-rose">💗 二人にゆかりの数字でした！</p>
+              <NoteList notes={item.notes} big />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------ 勝利の演出 ------------------------------ */
+
+const CONFETTI_COLORS = ["#f6d48f", "#ff86a8", "#fdf6e8", "#7fe6c2", "#e9517f", "#dba53f"];
+
+export function Confetti() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const g = canvas?.getContext("2d");
+    if (!canvas || !g) return;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const resize = () => {
+      canvas.width = innerWidth * dpr;
+      canvas.height = innerHeight * dpr;
+    };
+    resize();
+    addEventListener("resize", resize);
+    const pieces = Array.from({ length: 140 }, () => ({
+      x: Math.random(), y: -Math.random() * 1.2, w: 6 + Math.random() * 8, h: 8 + Math.random() * 10,
+      vy: 0.12 + Math.random() * 0.22, sway: Math.random() * Math.PI * 2, spin: Math.random() * Math.PI,
+      vs: (Math.random() - 0.5) * 6, color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+    }));
+    let raf = 0;
+    let last = performance.now();
+    const frame = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      g.clearRect(0, 0, canvas.width, canvas.height);
+      for (const p of pieces) {
+        p.y += p.vy * dt;
+        p.sway += dt * 2;
+        p.spin += p.vs * dt;
+        if (p.y > 1.05) {
+          p.y = -0.05;
+          p.x = Math.random();
+        }
+        g.save();
+        g.translate((p.x + Math.sin(p.sway) * 0.02) * canvas.width, p.y * canvas.height);
+        g.rotate(p.spin);
+        g.scale(1, Math.cos(p.sway * 1.7));
+        g.fillStyle = p.color;
+        g.fillRect((-p.w / 2) * dpr, (-p.h / 2) * dpr, p.w * dpr, p.h * dpr);
+        g.restore();
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf);
+      removeEventListener("resize", resize);
+    };
+  }, []);
+  return <canvas ref={ref} className="pointer-events-none fixed inset-0 z-40 size-full" aria-hidden />;
+}
+
+/** ビンゴ達成の発表。同着は全チームを並べて表示する */
+export function WinnerOverlay({ view, meId, scope, onClose, children }: {
+  view: GameView; meId?: string; scope: Scope; onClose?: () => void; children?: ReactNode;
+}) {
+  const play = useSfx(scope);
+  const { anim } = usePrefs(scope);
+  const winners = view.teams.filter((t) => view.newWinners.includes(t.id));
+  const key = winners.map((t) => t.id).join();
+  useEffect(() => {
+    if (key) play.win();
+    // 勝者が決まった瞬間にだけ鳴らす
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  if (winners.length === 0) return null;
+  const mine = winners.some((t) => t.id === meId);
+  const rank = winners[0].rank ?? 1;
+  return (
+    <>
+      {anim && <Confetti />}
+      <div className="animate-fade fixed inset-0 z-30 grid place-items-center bg-night-950/85 p-6 text-center backdrop-blur-sm">
+        <div className="text-[clamp(1.5rem,7vmin,5rem)]">
+          <p className="animate-stamp text-gilded font-display text-[2.1em] leading-none font-black italic">BINGO!</p>
+          <p className="mt-[0.5em] text-[0.5em] font-bold text-mute">
+            {rank === 1 ? "優勝" : `${rank}位`}{winners.length > 1 && `（${winners.length}チーム同着）`}
+          </p>
+          <ul className="mt-[0.3em] space-y-[0.15em]">
+            {winners.map((t) => (
+              <li key={t.id} className="animate-pop text-[1em] font-black">
+                <span aria-hidden>🎉 </span>{t.name}
+              </li>
+            ))}
+          </ul>
+          {meId && <p className="mt-[0.7em] text-[0.5em] font-bold text-rose">{mine ? "おめでとうございます！！" : "司会者の案内をお待ちください"}</p>}
+          <div className="mt-[0.9em] text-base">{children}</div>
+          {onClose && <Button variant="soft" className="mt-4" onClick={onClose}>カードを見る</Button>}
+        </div>
+      </div>
+    </>
+  );
+}
