@@ -4,19 +4,20 @@
   --font-sans: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", system-ui, sans-serif;
   --font-display: "Playfair Display", "Zen Maru Gothic", serif;
 
-  --color-night-950: #100920;
-  --color-night-900: #190f2e;
-  --color-night-800: #24163f;
-  --color-night-700: #33215a;
-  --color-night-600: #473078;
-  --color-cream: #fdf6e8;
-  --color-mute: #b8accd;
-  --color-gold: #f6d48f;
-  --color-gold-deep: #dba53f;
-  --color-rose: #ff86a8;
-  --color-rose-deep: #e9517f;
-  --color-mint: #7fe6c2;
-  --color-ink: #2a1a45;
+  /* RETRO POP WEDDING の5色。文字はネイビー、ほかの色は「塗り」に使う */
+  --color-paper: #fff8ed;       /* クリーム: 背景 */
+  --color-navy: #26344c;        /* ネイビー: 文字・濃い塗り */
+  --color-coral: #ef766b;       /* コーラル: 主要な操作・開いたマス */
+  --color-sky: #82bed1;         /* ブルー: 補助的な操作・準備完了 */
+  --color-sun: #f1cb70;         /* イエロー: 強調・完成ライン・最新の数字 */
+
+  /* 5色から作った濃淡（影・枠線・文字用） */
+  --color-coral-deep: #d85f54;
+  --color-coral-ink: #b8443a;   /* コーラル系の文字色（クリーム地で読める濃さ） */
+  --color-sky-deep: #5e9fb6;
+  --color-sun-deep: #dbae48;
+  --color-mute: #66728a;        /* 補足の文字 */
+  --color-danger: #c2412f;      /* エラー・削除 */
 
   --animate-pop: pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
   --animate-rise: rise 0.45s ease-out both;
@@ -42,8 +43,8 @@
   100% { transform: scale(1) rotate(0); opacity: 1; }
 }
 @keyframes glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgb(246 212 143 / 0.55); }
-  50% { box-shadow: 0 0 0 10px rgb(246 212 143 / 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgb(219 174 72 / 0.7); }
+  50% { box-shadow: 0 0 0 12px rgb(219 174 72 / 0); }
 }
 @keyframes float {
   0%, 100% { transform: translateY(0); }
@@ -64,8 +65,8 @@
 }
 
 html {
-  background: var(--color-night-950);
-  color-scheme: dark;
+  background: var(--color-paper);
+  color-scheme: light;
   -webkit-text-size-adjust: 100%;
 }
 body {
@@ -73,47 +74,45 @@ body {
   min-height: 100dvh;
   font-family: var(--font-sans);
   font-weight: 500;
-  color: var(--color-cream);
+  color: var(--color-navy);
+  /* クリーム地に、イエロー・ブルー・コーラルをうっすら重ねる */
   background:
-    radial-gradient(60rem 36rem at 12% -10%, rgb(233 81 127 / 0.22), transparent 60%),
-    radial-gradient(52rem 34rem at 100% 0%, rgb(219 165 63 / 0.16), transparent 60%),
-    radial-gradient(60rem 40rem at 50% 115%, rgb(71 48 120 / 0.55), transparent 65%),
-    var(--color-night-950);
+    radial-gradient(46rem 30rem at 6% -8%, rgb(241 203 112 / 0.34), transparent 62%),
+    radial-gradient(44rem 30rem at 102% 4%, rgb(130 190 209 / 0.3), transparent 62%),
+    radial-gradient(52rem 34rem at 50% 118%, rgb(239 118 107 / 0.2), transparent 64%),
+    var(--color-paper);
   background-attachment: fixed;
   -webkit-tap-highlight-color: transparent;
 }
 button { cursor: pointer; font: inherit; color: inherit; }
 button:disabled { cursor: not-allowed; }
 input, textarea, select { font: inherit; }
-:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--color-navy); outline-offset: 2px; }
 
-/* ガラス調のパネル */
-.glass {
-  background: linear-gradient(160deg, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0.04));
-  border: 1px solid rgb(255 255 255 / 0.12);
-  box-shadow: 0 10px 40px rgb(0 0 0 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.08);
-  backdrop-filter: blur(10px);
+/* 白いカード */
+.card {
+  background: rgb(255 255 255 / 0.82);
+  border: 1px solid rgb(38 52 76 / 0.1);
+  box-shadow: 0 3px 0 rgb(38 52 76 / 0.06), 0 14px 34px rgb(38 52 76 / 0.08);
 }
 
 .field {
   width: 100%;
   border-radius: 0.9rem;
-  border: 1px solid rgb(255 255 255 / 0.16);
-  background: rgb(0 0 0 / 0.28);
-  color: var(--color-cream);
+  border: 1.5px solid rgb(38 52 76 / 0.2);
+  background: #fff;
+  color: var(--color-navy);
   padding: 0.7rem 0.9rem;
   /* iOS で入力時に画面が拡大しないよう 16px 以上にする */
   font-size: 16px;
 }
-.field::placeholder { color: rgb(184 172 205 / 0.6); }
-.field:focus { outline: none; border-color: var(--color-gold); box-shadow: 0 0 0 3px rgb(246 212 143 / 0.2); }
+.field::placeholder { color: rgb(102 114 138 / 0.6); }
+.field:focus { outline: none; border-color: var(--color-sky-deep); box-shadow: 0 0 0 3px rgb(130 190 209 / 0.4); }
 
-/* 金色のグラデーション文字 */
-.text-gilded {
-  background: linear-gradient(180deg, #fff3d6 0%, var(--color-gold) 45%, var(--color-gold-deep) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+/* 見出し用: ネイビーの文字に、イエローの影をずらして重ねる */
+.text-pop {
+  color: var(--color-navy);
+  text-shadow: 0.055em 0.055em 0 var(--color-sun);
 }
 
 /* ビンゴカードのマス */
@@ -125,31 +124,31 @@ input, textarea, select { font: inherit; }
   border-radius: 22%;
   font-weight: 900;
   line-height: 1;
-  color: var(--color-ink);
-  background: linear-gradient(160deg, #fffaf0, #f3e6cf);
-  box-shadow: inset 0 -3px 0 rgb(42 26 69 / 0.12), 0 2px 6px rgb(0 0 0 / 0.25);
+  color: var(--color-navy);
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px rgb(38 52 76 / 0.14), 0 3px 0 rgb(38 52 76 / 0.12);
   user-select: none;
   transition: transform 0.15s, box-shadow 0.15s;
 }
 .cell-empty {
-  background: rgb(255 255 255 / 0.07);
-  color: rgb(255 255 255 / 0.35);
-  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.14);
+  background: rgb(38 52 76 / 0.04);
+  color: rgb(38 52 76 / 0.35);
+  box-shadow: inset 0 0 0 2px rgb(38 52 76 / 0.14);
   border: none;
 }
 .cell-open {
   color: #fff;
-  background: linear-gradient(160deg, var(--color-rose), var(--color-rose-deep));
-  box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.18), 0 2px 10px rgb(233 81 127 / 0.45);
+  background: var(--color-coral);
+  box-shadow: 0 3px 0 var(--color-coral-deep);
 }
 .cell-line {
-  color: var(--color-ink);
-  background: linear-gradient(160deg, #fff1c9, var(--color-gold) 55%, var(--color-gold-deep));
-  box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.16), 0 2px 14px rgb(246 212 143 / 0.6);
+  color: var(--color-navy);
+  background: var(--color-sun);
+  box-shadow: 0 3px 0 var(--color-sun-deep);
 }
 .cell-selected {
   transform: scale(1.06);
-  box-shadow: 0 0 0 3px var(--color-gold), 0 6px 18px rgb(246 212 143 / 0.45);
+  box-shadow: 0 0 0 3px var(--color-navy), 0 6px 14px rgb(38 52 76 / 0.25);
   z-index: 1;
 }
 
@@ -161,24 +160,24 @@ input, textarea, select { font: inherit; }
   border-radius: 9999px;
   font-weight: 900;
   line-height: 1;
-  color: var(--color-ink);
-  background: radial-gradient(circle at 32% 28%, #fff, #ffe9b8 38%, var(--color-gold-deep) 100%);
-  box-shadow: inset 0 -0.14em 0.2em rgb(0 0 0 / 0.22), 0 0.18em 0.6em rgb(0 0 0 / 0.35);
+  color: var(--color-navy);
+  background: var(--color-sun);
+  box-shadow: inset 0 -0.12em 0 var(--color-sun-deep);
 }
 .ball-rose {
   color: #fff;
-  background: radial-gradient(circle at 32% 28%, #ffd3df, var(--color-rose) 40%, var(--color-rose-deep) 100%);
+  background: var(--color-coral);
+  box-shadow: inset 0 -0.12em 0 var(--color-coral-deep);
 }
 .ball-dim {
-  color: rgb(255 255 255 / 0.55);
-  background: rgb(255 255 255 / 0.1);
-  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.18);
+  color: rgb(38 52 76 / 0.5);
+  background: rgb(38 52 76 / 0.07);
+  box-shadow: inset 0 0 0 2px rgb(38 52 76 / 0.14);
 }
 .ball-hidden {
-  color: var(--color-gold);
-  background: rgb(246 212 143 / 0.08);
-  box-shadow: inset 0 0 0 2px rgb(246 212 143 / 0.5);
-  border-style: dashed;
+  color: var(--color-navy);
+  background: rgb(130 190 209 / 0.3);
+  box-shadow: inset 0 0 0 2px var(--color-sky-deep);
 }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -187,3 +186,6 @@ input, textarea, select { font: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* 見出し用の欧文書体は、数字の高さを揃える（参加コードの 7 や 9 が下にはみ出さないように） */
+.font-display { font-variant-numeric: lining-nums; }

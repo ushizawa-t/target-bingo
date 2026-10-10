@@ -48,7 +48,7 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
       title: "直前の操作を取り消しますか？",
       body: (
         <>
-          <span className="font-bold text-cream">#{last.seq} {RULE_LABELS[last.type]}（{last.opened.join("・") || "開放なし"}）</span>
+          <span className="font-bold text-navy">#{last.seq} {RULE_LABELS[last.type]}（{last.opened.join("・") || "開放なし"}）</span>
           を取り消します。開いたマスは閉じ、勝敗も計算し直して、全員の画面に反映されます。
         </>
       ),
@@ -71,7 +71,7 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
         {/* 状態と進行ボタン */}
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={view.status} />
-          <span className="text-sm text-mute">抽選済み <span className="font-black text-cream">{view.drawn.length}</span> / {total}</span>
+          <span className="text-sm text-mute">抽選済み <span className="font-black text-navy">{view.drawn.length}</span> / {total}</span>
           <span className="flex-1" />
           {playing && <Button size="sm" variant="soft" onClick={() => run("pause")} disabled={busy}>⏸ 一時停止</Button>}
           {view.status === "paused" && <Button size="sm" onClick={() => run("resume")} disabled={busy}>▶ 再開</Button>}
@@ -81,8 +81,8 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
         </div>
 
         {view.status === "won" && (
-          <Panel className="animate-rise text-center ring-2 ring-gold">
-            <p className="text-gilded font-display text-4xl font-black italic">BINGO!</p>
+          <Panel className="animate-rise text-center ring-2 ring-sun-deep">
+            <p className="text-pop font-display text-4xl font-black italic">BINGO!</p>
             <p className="mt-1 text-sm text-mute">
               {winners[0]?.rank === 1 ? "優勝" : `${winners[0]?.rank}位`}が決まりました{winners.length > 1 && `（${winners.length}チーム同着）`}
             </p>
@@ -127,7 +127,7 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
                   type="button"
                   disabled={!playing || !!stage || busy}
                   onClick={() => setRule(r)}
-                  className="flex items-center gap-3 rounded-2xl border border-white/12 bg-white/6 p-3 text-left transition hover:border-gold/60 hover:bg-white/10 active:scale-[0.98] disabled:opacity-40"
+                  className="flex items-center gap-3 rounded-2xl border border-navy/15 bg-navy/5 p-3 text-left transition hover:border-sun-deep/60 hover:bg-navy/8 active:scale-[0.98] disabled:opacity-40"
                 >
                   <span className="text-3xl" aria-hidden>{RULE_ICONS[r]}</span>
                   <span className="min-w-0 flex-1">
@@ -207,14 +207,14 @@ function StagePanel({ stage, run, seq, busy }: { stage: Stage; run: Run; seq: nu
 
   return (
     <Panel
-      className="animate-rise ring-2 ring-gold/70"
+      className="animate-rise ring-2 ring-sun-deep/70"
       title={<><span className="mr-1.5" aria-hidden>{RULE_ICONS[stage.rule]}</span>{stage.title} を演出中</>}
       action={<Badge tone="gold">{stage.step} / {total} 発表済み</Badge>}
     >
       {stage.subtitle && <p className="mb-2 font-bold">{stage.subtitle}</p>}
       {stage.question && (
-        <p className="mb-3 rounded-2xl bg-white/8 px-4 py-3 text-xl leading-snug font-black">
-          <span className="mr-2 text-rose">Q.</span>{stage.question}
+        <p className="mb-3 rounded-2xl bg-navy/5 px-4 py-3 text-xl leading-snug font-black">
+          <span className="mr-2 text-coral-ink">Q.</span>{stage.question}
         </p>
       )}
 
@@ -223,7 +223,7 @@ function StagePanel({ stage, run, seq, busy }: { stage: Stage; run: Run; seq: nu
           const shown = i < stage.step;
           const next = i === stage.step;
           return (
-            <li key={it.number} className={cx("flex items-start gap-3 rounded-2xl p-3 transition", next ? "bg-gold/15 ring-1 ring-gold" : shown ? "bg-white/5" : "bg-white/5 opacity-70")}>
+            <li key={it.number} className={cx("flex items-start gap-3 rounded-2xl p-3 transition", next ? "bg-sun/30 ring-1 ring-sun-deep" : shown ? "bg-navy/5" : "bg-navy/5 opacity-70")}>
               <Ball n={it.number} tone={it.status === "new" ? "gold" : "dim"} className="text-3xl" />
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-1.5">
@@ -233,8 +233,8 @@ function StagePanel({ stage, run, seq, busy }: { stage: Stage; run: Run; seq: nu
                 </p>
                 {it.notes.map((n, k) => (
                   <div key={k} className="mt-1.5 leading-snug">
-                    <p className="font-bold text-gold">{n.title}{n.detail && <span className="ml-2 text-sm font-medium text-mute">{n.detail}</span>}</p>
-                    {n.episode && <p className="text-base text-cream/95">{n.episode}{n.hideEpisode && <span className="ml-1 text-xs text-mute">（参加者には非表示）</span>}</p>}
+                    <p className="font-bold text-navy">{n.title}{n.detail && <span className="ml-2 text-sm font-medium text-mute">{n.detail}</span>}</p>
+                    {n.episode && <p className="text-base text-navy/95">{n.episode}{n.hideEpisode && <span className="ml-1 text-xs text-mute">（参加者には非表示）</span>}</p>}
                   </div>
                 ))}
               </div>
@@ -244,7 +244,7 @@ function StagePanel({ stage, run, seq, busy }: { stage: Stage; run: Run; seq: nu
       </ol>
 
       {stage.message && (
-        <div className="mt-3 rounded-2xl bg-white/5 p-3">
+        <div className="mt-3 rounded-2xl bg-navy/5 p-3">
           <p className="text-xs font-bold text-mute">エピソード（{single ? "正解発表" : "すべて発表"}のあとに会場へ表示{stage.hideMessage && "されません・司会者のみ"}）</p>
           <p className="mt-1 text-base leading-relaxed">{stage.message}</p>
         </div>
@@ -310,7 +310,7 @@ function RuleModal({ rule, view, act, onClose, onStart }: {
       <>
         <div className="mb-3 flex items-center justify-between gap-2">
           <p className="text-sm text-mute">
-            発表する数字を選択（<span className="font-black text-cream">{picked.length}</span> / 最大{limit}個）。選んだ順に発表します。
+            発表する数字を選択（<span className="font-black text-navy">{picked.length}</span> / 最大{limit}個）。選んだ順に発表します。
           </p>
           <Button size="sm" variant="soft" onClick={auto} disabled={fresh.length === 0}>🎲 おまかせ</Button>
         </div>
@@ -325,14 +325,14 @@ function RuleModal({ rule, view, act, onClose, onStart }: {
                   type="button"
                   aria-pressed={order >= 0}
                   onClick={() => toggle(p.number, limit)}
-                  className={cx("flex w-full items-center gap-3 rounded-2xl border p-2.5 text-left transition", order >= 0 ? "border-gold bg-gold/15" : "border-white/10 bg-white/5", used && "opacity-55")}
+                  className={cx("flex w-full items-center gap-3 rounded-2xl border p-2.5 text-left transition", order >= 0 ? "border-sun-deep bg-sun/30" : "border-navy/15 bg-navy/5", used && "opacity-55")}
                 >
                   <Ball n={p.number} tone={used ? "dim" : "gold"} className="text-xl" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold">{titles(p.number) ?? "記念日数字の前後賞"}</span>
                     <span className="text-xs text-mute">{used ? "抽選済み" : p.neighbor ? "前後賞" : "未発表"}</span>
                   </span>
-                  {order >= 0 && <span className="grid size-6 place-items-center rounded-full bg-gold text-xs font-black text-ink">{order + 1}</span>}
+                  {order >= 0 && <span className="grid size-6 place-items-center rounded-full bg-sun text-xs font-black text-navy">{order + 1}</span>}
                 </button>
               </li>
             );
@@ -351,7 +351,7 @@ function RuleModal({ rule, view, act, onClose, onStart }: {
         <ul className="space-y-1.5">
           {dates.map((m) => (
             <li key={m.id}>
-              <button type="button" aria-pressed={chosen === m.id} onClick={() => setChosen(m.id)} className={cx("flex w-full items-center gap-3 rounded-2xl border p-3 text-left", chosen === m.id ? "border-gold bg-gold/15" : "border-white/10 bg-white/5")}>
+              <button type="button" aria-pressed={chosen === m.id} onClick={() => setChosen(m.id)} className={cx("flex w-full items-center gap-3 rounded-2xl border p-3 text-left", chosen === m.id ? "border-sun-deep bg-sun/30" : "border-navy/15 bg-navy/5")}>
                 <span className="flex gap-1 text-xl">{[...new Set([m.month, m.day])].map((n) => <Ball key={n} n={n} tone={drawn.has(n as number) ? "dim" : "gold"} />)}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-bold">{m.title}<span className="ml-2 text-sm font-medium text-mute">{m.month}月{m.day}日</span></span>
@@ -375,7 +375,7 @@ function RuleModal({ rule, view, act, onClose, onStart }: {
             const used = host.usedQuizIds.includes(q.id);
             return (
               <li key={q.id}>
-                <button type="button" disabled={used} aria-pressed={chosen === q.id} onClick={() => setChosen(q.id)} className={cx("flex w-full items-center gap-3 rounded-2xl border p-3 text-left disabled:opacity-45", chosen === q.id ? "border-gold bg-gold/15" : "border-white/10 bg-white/5")}>
+                <button type="button" disabled={used} aria-pressed={chosen === q.id} onClick={() => setChosen(q.id)} className={cx("flex w-full items-center gap-3 rounded-2xl border p-3 text-left disabled:opacity-45", chosen === q.id ? "border-sun-deep bg-sun/30" : "border-navy/15 bg-navy/5")}>
                   <Ball n={q.answer} className="text-xl" tone={drawn.has(q.answer) ? "dim" : "gold"} />
                   <span className="min-w-0 flex-1 font-bold">Q. {q.question}</span>
                   {used ? <Badge>出題済み</Badge> : drawn.has(q.answer) && <Badge>正解は抽選済み</Badge>}
@@ -405,7 +405,7 @@ function RuleModal({ rule, view, act, onClose, onStart }: {
           </div>
         )}
         {valid && (
-          <div className="mt-4 flex justify-center gap-4 rounded-2xl bg-white/5 p-3 text-2xl">
+          <div className="mt-4 flex justify-center gap-4 rounded-2xl bg-navy/5 p-3 text-2xl">
             {[[n - 1, "前賞"], [n, "基準"], [n + 1, "後賞"]].map(([k, label]) => {
               const num = k as number;
               const state = num < min || num > max ? "範囲外" : drawn.has(num) ? "抽選済み" : null;
@@ -447,7 +447,7 @@ function RuleModal({ rule, view, act, onClose, onStart }: {
       }
     >
       {body}
-      <p className="mt-4 rounded-2xl bg-white/5 px-3 py-2 text-xs leading-relaxed text-mute">
+      <p className="mt-4 rounded-2xl bg-navy/5 px-3 py-2 text-xs leading-relaxed text-mute">
         スタートすると、全員の画面にルール名が表示されます。数字はあなたの操作で1つずつ発表され、最後の「一斉オープン」で全カードが同時に開きます。
       </p>
     </Modal>

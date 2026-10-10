@@ -90,7 +90,7 @@ export function SettingsTab({ view, act }: { view: GameView; act: Act }) {
       </Panel>
 
       <Panel title="特殊ルール">
-        <div className="divide-y divide-white/8">
+        <div className="divide-y divide-navy/10">
           {SPECIAL_RULES.map((r) => (
             <Toggle
               key={r}
@@ -198,7 +198,7 @@ export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
           <Panel>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm leading-relaxed text-mute">
-                まずは <span className="font-bold text-cream">二人にまつわる日付・数字とエピソード</span> を登録しましょう。
+                まずは <span className="font-bold text-navy">二人にまつわる日付・数字とエピソード</span> を登録しましょう。
                 特殊ルールの数字はすべてここから選ばれます。
               </p>
               <Button variant="soft" onClick={() => attempt(act("sample"))}>サンプルを入れて試す</Button>
@@ -211,7 +211,7 @@ export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
         {host.memories.length === 0 && <p className="py-6 text-center text-sm text-mute">誕生日・記念日・ラッキーナンバーなどを登録します</p>}
         <ul className="space-y-2">
           {host.memories.map((m) => (
-            <li key={m.id} className="rounded-2xl bg-white/5 p-3">
+            <li key={m.id} className="rounded-2xl bg-navy/5 p-3">
               <div className="flex items-start gap-3">
                 <div className="flex shrink-0 gap-1 text-lg">
                   {(m.kind === "date" ? [...new Set([m.month, m.day])] : [m.number]).map((n) => <Ball key={n} n={n} tone={inRange(view, n) ? "gold" : "dim"} />)}
@@ -225,7 +225,7 @@ export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
                     <Badge>{m.category}</Badge>
                     {m.hideEpisode && <Badge tone="rose">エピソード非表示</Badge>}
                   </p>
-                  {m.episode && <p className={cx("mt-1.5 text-sm leading-relaxed", m.hideEpisode ? "text-mute" : "text-cream/90")}>{m.episode}</p>}
+                  {m.episode && <p className={cx("mt-1.5 text-sm leading-relaxed", m.hideEpisode ? "text-mute" : "text-navy/90")}>{m.episode}</p>}
                 </div>
                 <div className="flex shrink-0 flex-col gap-1">
                   <Button size="sm" variant="soft" onClick={() => setMemory(editMemory(m))}>編集</Button>
@@ -263,11 +263,11 @@ export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
           {host.quizzes.length === 0 && <p className="py-4 text-center text-sm text-mute">正解が数字になるクイズを登録します</p>}
           <ul className="space-y-2">
             {host.quizzes.map((q) => (
-              <li key={q.id} className="flex items-start gap-3 rounded-2xl bg-white/5 p-3">
+              <li key={q.id} className="flex items-start gap-3 rounded-2xl bg-navy/5 p-3">
                 <Ball n={q.answer} className="text-lg" tone={inRange(view, q.answer) ? "gold" : "dim"} />
                 <div className="min-w-0 flex-1">
                   <p className="font-bold">Q. {q.question}</p>
-                  {q.episode && <p className="mt-1 text-sm text-cream/85">{q.episode}</p>}
+                  {q.episode && <p className="mt-1 text-sm text-navy/85">{q.episode}</p>}
                   {host.usedQuizIds.includes(q.id) && <Badge className="mt-1">出題済み</Badge>}
                 </div>
                 <div className="flex shrink-0 flex-col gap-1">

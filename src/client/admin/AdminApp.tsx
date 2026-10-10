@@ -42,7 +42,7 @@ export function Login({ check }: { check: () => Promise<boolean | null> }) {
   return (
     <main className="mx-auto grid min-h-dvh max-w-sm place-items-center p-6">
       <form
-        className="glass animate-rise w-full rounded-3xl p-6 text-center"
+        className="card animate-rise w-full rounded-3xl p-6 text-center"
         onSubmit={async (e) => {
           e.preventDefault();
           adminKey.set(value);
@@ -63,7 +63,7 @@ export function Login({ check }: { check: () => Promise<boolean | null> }) {
           aria-label="司会者パスコード"
           autoFocus
         />
-        {error && <p className="mt-2 text-sm font-bold text-[#ff9aa5]" role="alert">{error}</p>}
+        {error && <p className="mt-2 text-sm font-bold text-danger" role="alert">{error}</p>}
         <Button type="submit" size="lg" className="mt-4 w-full" disabled={!value}>ログイン</Button>
         <a href="/" className="mt-4 block text-xs text-mute underline">参加者の方はこちら</a>
       </form>
@@ -72,9 +72,9 @@ export function Login({ check }: { check: () => Promise<boolean | null> }) {
 }
 
 export const PasscodeWarning = () => (
-  <p className="rounded-2xl border border-[#ff5a6b]/40 bg-[#ff5a6b]/10 px-4 py-3 text-sm leading-relaxed text-[#ffc2c9]">
+  <p className="rounded-2xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm leading-relaxed text-danger">
     ⚠️ 司会者パスコード（ADMIN_KEY）が未設定です。このままだと、URLを知っている人は誰でも管理画面を操作できます。
-    本番では <code className="rounded bg-black/30 px-1">npx wrangler secret put ADMIN_KEY</code> で設定してください。
+    本番では <code className="rounded bg-navy/8 px-1">npx wrangler secret put ADMIN_KEY</code> で設定してください。
   </p>
 );
 
@@ -159,11 +159,11 @@ export function AdminApp() {
         ) : (
           <ul className="space-y-2">
             {games.map((g) => (
-              <li key={g.code} className="flex items-center gap-3 rounded-2xl bg-white/5 p-3">
+              <li key={g.code} className="flex items-center gap-3 rounded-2xl bg-navy/5 p-3">
                 <a href={`/admin/${g.code}`} className="min-w-0 flex-1">
                   <span className="block truncate font-bold">{g.title}</span>
                   <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-mute">
-                    <span className="font-display text-sm tracking-widest text-gold">{g.code}</span>
+                    <span className="font-display text-sm tracking-widest text-navy">{g.code}</span>
                     <StatusBadge status={g.status} />
                     <span>{new Date(g.createdAt).toLocaleDateString("ja-JP")} 作成</span>
                   </span>

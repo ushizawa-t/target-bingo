@@ -30,9 +30,9 @@ function NoteList({ notes, big }: { notes: Note[]; big?: boolean }) {
     <ul className={cx("space-y-1.5", big ? "text-[0.5em]" : "text-sm")}>
       {notes.map((note, i) => (
         <li key={i} className="leading-snug">
-          <span className="font-bold text-gold">{note.title}</span>
+          <span className="font-bold text-navy">{note.title}</span>
           {note.detail && <span className="ml-1.5 text-mute">{note.detail}</span>}
-          {note.episode && <p className="text-cream/90">{note.episode}</p>}
+          {note.episode && <p className="text-navy/90">{note.episode}</p>}
         </li>
       ))}
     </ul>
@@ -48,7 +48,7 @@ function ItemRow({ items, total, big }: { items: DrawItem[]; total?: number; big
         <div key={it.number} className="animate-pop flex w-[2.6em] flex-col items-center gap-[0.2em]">
           <Ball n={it.number} tone={it.status === "new" ? "gold" : "dim"} />
           {(it.label || ITEM_STATUS[it.status]) && (
-            <span className={cx("text-center leading-tight font-bold", big ? "text-[0.3em]" : "text-[11px]", it.status === "new" ? "text-rose" : "text-mute")}>
+            <span className={cx("text-center leading-tight font-bold", big ? "text-[0.3em]" : "text-[11px]", it.status === "new" ? "text-coral-ink" : "text-mute")}>
               {[it.label, ITEM_STATUS[it.status]].filter(Boolean).join("・")}
             </span>
           )}
@@ -64,7 +64,7 @@ function ItemRow({ items, total, big }: { items: DrawItem[]; total?: number; big
 }
 
 const RuleTitle = ({ type, title, big }: { type: RuleType; title?: string; big?: boolean }) => (
-  <p className={cx("font-black tracking-wide", big ? "text-[0.62em]" : "text-base", type === "normal" ? "text-mute" : "text-gilded")}>
+  <p className={cx("font-black tracking-wide", big ? "text-[0.62em]" : "text-base", type === "normal" ? "text-mute" : "text-pop")}>
     <span className="mr-[0.3em]" aria-hidden>{RULE_ICONS[type]}</span>
     {title ?? RULE_LABELS[type]}
   </p>
@@ -82,14 +82,14 @@ export function EventShow({ event, stage, big, className }: { event?: DrawEvent;
   return (
     <div className={cx("flex flex-col items-center gap-[0.45em] text-center", className)}>
       <RuleTitle type={type} title={src.title} big={big} />
-      {src.subtitle && <p className={cx("font-bold text-cream/90", big ? "text-[0.42em]" : "text-sm")}>{src.subtitle}</p>}
+      {src.subtitle && <p className={cx("font-bold text-navy/90", big ? "text-[0.42em]" : "text-sm")}>{src.subtitle}</p>}
       {src.question && (
-        <p className={cx("rounded-[1em] bg-white/8 px-[1em] py-[0.6em] font-black leading-snug", big ? "text-[0.6em]" : "text-lg")}>
-          <span className="mr-[0.3em] text-rose">Q.</span>{src.question}
+        <p className={cx("rounded-[1em] bg-navy/5 px-[1em] py-[0.6em] font-black leading-snug", big ? "text-[0.6em]" : "text-lg")}>
+          <span className="mr-[0.3em] text-coral-ink">Q.</span>{src.question}
         </p>
       )}
       <ItemRow items={src.items} total={stage?.total} big={big} />
-      {src.message && <p className={cx("max-w-[34em] leading-relaxed text-cream/90", big ? "text-[0.45em]" : "text-sm")}>{src.message}</p>}
+      {src.message && <p className={cx("max-w-[34em] leading-relaxed text-navy/90", big ? "text-[0.45em]" : "text-sm")}>{src.message}</p>}
       <div className="max-w-[40em] text-left"><NoteList notes={notes} big={big} /></div>
       {stage && stage.step < stage.total && (
         <p className={cx("animate-pulse font-bold text-mute", big ? "text-[0.36em]" : "text-xs")}>
@@ -116,7 +116,7 @@ export function BingoCard({ cells, drawn, fresh, selected, errors, onCell, class
   const lineCells = useMemo(() => new Set(completedLines(cells, open).flat()), [cells, open]);
   return (
     <div className={cx("@container", className)}>
-      <div className="glass grid grid-cols-5 gap-[2.2cqw] rounded-[6cqw] p-[3.4cqw]">
+      <div className="card grid grid-cols-5 gap-[2.2cqw] rounded-[6cqw] p-[3.4cqw]">
         {cells.map((value, i) => {
           const free = i === FREE_INDEX;
           const opened = drawn != null && isOpen(cells, i, open);
@@ -136,7 +136,7 @@ export function BingoCard({ cells, drawn, fresh, selected, errors, onCell, class
                   {inLine ? "★" : "♥"}
                 </span>
               )}
-              {errors?.[i] && <span className="absolute -top-1 -right-1 grid size-[5cqw] place-items-center rounded-full bg-[#ff5a6b] text-[3cqw] text-white">!</span>}
+              {errors?.[i] && <span className="absolute -top-1 -right-1 grid size-[5cqw] place-items-center rounded-full bg-danger text-[3cqw] text-white">!</span>}
             </>
           );
           const cls = cx(
@@ -146,7 +146,7 @@ export function BingoCard({ cells, drawn, fresh, selected, errors, onCell, class
             inLine && "cell-line",
             isFresh && "animate-pop",
             selected === i && "cell-selected",
-            errors?.[i] && "ring-2 ring-[#ff5a6b]",
+            errors?.[i] && "ring-2 ring-danger",
           );
           return onCell && !free ? (
             <button key={i} type="button" className={cls} aria-label={label} aria-pressed={selected === i} onClick={() => onCell(i)}>{body}</button>
@@ -164,7 +164,7 @@ export function MiniMask({ mask, className }: { mask: boolean[] | null; classNam
   if (!mask) return null;
   return (
     <span className={cx("grid w-[2.6em] shrink-0 grid-cols-5 gap-[2px]", className)} aria-hidden>
-      {mask.map((on, i) => <span key={i} className={cx("aspect-square rounded-[2px]", on ? "bg-rose" : "bg-white/15")} />)}
+      {mask.map((on, i) => <span key={i} className={cx("aspect-square rounded-[2px]", on ? "bg-coral" : "bg-navy/10")} />)}
     </span>
   );
 }
@@ -187,9 +187,9 @@ export function NumberBoard({ view, className }: { view: GameView; className?: s
               aria-label={`${n}${on ? " 抽選済み" : ""}`}
               className={cx(
                 "grid aspect-square place-items-center rounded-full text-[3.6cqw] tabular-nums transition",
-                latest.has(n) ? "bg-gold font-black text-ink shadow-[0_0_12px_rgb(246_212_143/0.7)]"
-                  : on ? "bg-rose-deep font-black text-white"
-                  : "bg-white/5 font-medium text-white/30",
+                latest.has(n) ? "bg-sun font-black text-navy ring-2 ring-navy"
+                  : on ? "bg-coral font-black text-white"
+                  : "bg-navy/5 font-medium text-navy/35",
               )}
             >
               {n}
@@ -208,7 +208,7 @@ export function HistoryList({ view, showCancelled }: { view: GameView; showCance
   return (
     <ol className="space-y-1.5">
       {events.map((d) => (
-        <li key={d.seq} className={cx("flex items-center gap-2.5 rounded-xl bg-white/5 px-3 py-2 text-sm", d.cancelled && "opacity-50")}>
+        <li key={d.seq} className={cx("flex items-center gap-2.5 rounded-xl bg-navy/5 px-3 py-2 text-sm", d.cancelled && "opacity-50")}>
           <span className="w-7 shrink-0 text-xs tabular-nums text-mute">#{d.seq}</span>
           <span aria-hidden>{RULE_ICONS[d.type]}</span>
           <span className={cx("min-w-0 flex-1 truncate font-bold", d.cancelled && "line-through")}>{RULE_LABELS[d.type]}</span>
@@ -239,7 +239,7 @@ export function Standings({ view, meId, big, limit }: { view: GameView; meId?: s
           key={t.id}
           className={cx(
             "flex items-center gap-[0.7em] rounded-[1em] px-[0.8em] py-[0.55em]",
-            t.rank ? "bg-gold/15 ring-1 ring-gold/50" : t.id === meId ? "bg-rose/15 ring-1 ring-rose/50" : "bg-white/5",
+            t.rank ? "bg-sun/30 ring-1 ring-sun-deep/50" : t.id === meId ? "bg-coral/15 ring-1 ring-coral/60" : "bg-navy/5",
           )}
         >
           <span className="w-[2em] shrink-0 text-center text-[1.15em] font-black">
@@ -248,10 +248,10 @@ export function Standings({ view, meId, big, limit }: { view: GameView; meId?: s
           <span className="min-w-0 flex-1">
             <span className="block truncate font-bold">
               {t.name}
-              {t.id === meId && <span className="ml-1.5 text-[0.75em] text-rose">（あなた）</span>}
+              {t.id === meId && <span className="ml-1.5 text-[0.75em] text-coral-ink">（あなた）</span>}
             </span>
             <span className="flex flex-wrap items-center gap-[0.4em] text-[0.78em] text-mute">
-              {t.rank ? <span className="font-bold text-gold">{t.rank}位 ビンゴ達成</span> : t.reach > 0 && <span className="font-bold text-rose">リーチ {t.reach}</span>}
+              {t.rank ? <span className="font-bold text-navy">{t.rank}位 ビンゴ達成</span> : t.reach > 0 && <span className="font-bold text-coral-ink">リーチ {t.reach}</span>}
             </span>
           </span>
           <MiniMask mask={t.mask} />
@@ -302,10 +302,10 @@ export function RevealOverlay({ reveal, view, scope, rollMs }: { reveal: Reveal 
   const { event } = reveal;
   const item = event.items[0];
   return (
-    <div className="animate-fade fixed inset-0 z-40 grid place-items-center bg-night-950/90 p-6 backdrop-blur-md" aria-live="assertive">
+    <div className="animate-fade fixed inset-0 z-40 grid place-items-center bg-paper/95 p-6 backdrop-blur-md" aria-live="assertive">
       {reveal.phase === "open" ? (
         <div className="text-[clamp(2.2rem,9vmin,7rem)]">
-          <p className="animate-stamp text-gilded text-center font-display text-[1.5em] font-black italic">OPEN!</p>
+          <p className="animate-stamp text-pop text-center font-display text-[1.5em] font-black italic">OPEN!</p>
           <EventShow event={{ ...event, items: event.items.filter((it) => it.status === "new"), message: undefined }} big />
           {event.opened.length === 0 && <p className="mt-[0.5em] text-center text-[0.45em] text-mute">新しく開く数字はありませんでした</p>}
         </div>
@@ -315,11 +315,11 @@ export function RevealOverlay({ reveal, view, scope, rollMs }: { reveal: Reveal 
           {reveal.phase === "roll" ? (
             <Ball n={<RollingNumber min={view.settings.min} max={view.settings.max} />} className="animate-shake text-[2em] opacity-90" />
           ) : (
-            <Ball n={item.number} className="animate-pop text-[2em] shadow-[0_0_80px_rgb(246_212_143/0.6)]" />
+            <Ball n={item.number} className="animate-pop text-[2em]" />
           )}
           {reveal.phase === "show" && item.notes.length > 0 && (
-            <div className="animate-rise mt-[0.3em] max-w-[18em] rounded-[0.6em] bg-white/8 px-[0.7em] py-[0.45em] text-left text-[0.56em]">
-              <p className="mb-[0.2em] text-[0.5em] font-black text-rose">💗 二人にゆかりの数字でした！</p>
+            <div className="animate-rise mt-[0.3em] max-w-[18em] rounded-[0.6em] bg-navy/5 px-[0.7em] py-[0.45em] text-left text-[0.56em]">
+              <p className="mb-[0.2em] text-[0.5em] font-black text-coral-ink">💗 二人にゆかりの数字でした！</p>
               <NoteList notes={item.notes} big />
             </div>
           )}
@@ -331,7 +331,7 @@ export function RevealOverlay({ reveal, view, scope, rollMs }: { reveal: Reveal 
 
 /* ------------------------------ 勝利の演出 ------------------------------ */
 
-const CONFETTI_COLORS = ["#f6d48f", "#ff86a8", "#fdf6e8", "#7fe6c2", "#e9517f", "#dba53f"];
+const CONFETTI_COLORS = ["#ef766b", "#82bed1", "#f1cb70", "#26344c", "#d85f54", "#5e9fb6", "#dbae48"];
 
 export function Confetti() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -403,9 +403,9 @@ export function WinnerOverlay({ view, meId, scope, onClose, children }: {
   return (
     <>
       {anim && <Confetti />}
-      <div className="animate-fade fixed inset-0 z-30 grid place-items-center bg-night-950/85 p-6 text-center backdrop-blur-sm">
+      <div className="animate-fade fixed inset-0 z-30 grid place-items-center bg-paper/92 p-6 text-center backdrop-blur-sm">
         <div className="text-[clamp(1.5rem,7vmin,5rem)]">
-          <p className="animate-stamp text-gilded font-display text-[2.1em] leading-none font-black italic">BINGO!</p>
+          <p className="animate-stamp text-pop font-display text-[2.1em] leading-none font-black italic">BINGO!</p>
           <p className="mt-[0.5em] text-[0.5em] font-bold text-mute">
             {rank === 1 ? "優勝" : `${rank}位`}{winners.length > 1 && `（${winners.length}チーム同着）`}
           </p>
@@ -416,7 +416,7 @@ export function WinnerOverlay({ view, meId, scope, onClose, children }: {
               </li>
             ))}
           </ul>
-          {meId && <p className="mt-[0.7em] text-[0.5em] font-bold text-rose">{mine ? "おめでとうございます！！" : "司会者の案内をお待ちください"}</p>}
+          {meId && <p className="mt-[0.7em] text-[0.5em] font-bold text-coral-ink">{mine ? "おめでとうございます！！" : "司会者の案内をお待ちください"}</p>}
           <div className="mt-[0.9em] text-base">{children}</div>
           {onClose && <Button variant="soft" className="mt-4" onClick={onClose}>カードを見る</Button>}
         </div>

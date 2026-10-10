@@ -18,13 +18,13 @@ export function TopPage() {
       </div>
 
       <form
-        className="glass animate-rise w-full rounded-3xl p-6"
+        className="card animate-rise w-full rounded-3xl p-6"
         onSubmit={(e) => {
           e.preventDefault();
           if (ready) location.href = `/play/${code}`;
         }}
       >
-        <label htmlFor="code" className="block text-sm font-bold text-gold">参加コードを入力</label>
+        <label htmlFor="code" className="block text-sm font-bold text-navy">参加コードを入力</label>
         <input
           id="code"
           className="field mt-3 text-center font-display !text-4xl font-black tracking-[0.35em] uppercase"
@@ -41,7 +41,7 @@ export function TopPage() {
         <p className="mt-3 text-xs text-mute">QRコードから開けば、コードの入力は不要です</p>
       </form>
 
-      <a href="/admin" className="text-sm text-mute underline decoration-white/20 underline-offset-4 hover:text-cream">司会者・主催者の方はこちら</a>
+      <a href="/admin" className="text-sm text-mute underline decoration-navy/30 underline-offset-4 hover:text-navy">司会者・主催者の方はこちら</a>
     </main>
   );
 }

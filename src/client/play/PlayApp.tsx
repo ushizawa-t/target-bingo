@@ -39,7 +39,7 @@ export function PlayApp({ code }: { code: string }) {
     return (
       <FullMessage icon="🔍" title="ゲームが見つかりません">
         参加コード「{code}」のゲームは存在しないか、すでに終了して削除されています。
-        <a href="/" className="mt-4 block font-bold text-gold underline">コードを入力し直す</a>
+        <a href="/" className="mt-4 block font-bold text-navy underline">コードを入力し直す</a>
       </FullMessage>
     );
   }
@@ -58,10 +58,10 @@ export function PlayApp({ code }: { code: string }) {
 
   return (
     <div className="mx-auto min-h-dvh max-w-md" onPointerDown={unlockAudio}>
-      <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-2 bg-night-900/85 px-4 backdrop-blur-md">
+      <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-2 bg-paper/90 px-4 backdrop-blur-md">
         <div className="flex min-w-0 items-center gap-2">
           <Logo size="sm" />
-          {view.me && <span className="truncate text-sm font-bold text-cream/90">{view.me.name}</span>}
+          {view.me && <span className="truncate text-sm font-bold text-navy/90">{view.me.name}</span>}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <ConnectionDot connected={connected} />
@@ -91,7 +91,7 @@ function JoinForm({ view, act, onJoined }: { view: GameView; act: Act; onJoined:
 
   return (
     <div className="animate-rise pt-8 text-center">
-      <p className="text-sm font-bold tracking-widest text-gold">WELCOME</p>
+      <p className="text-sm font-bold tracking-widest text-navy">WELCOME</p>
       <h1 className="mt-1 text-2xl leading-snug font-black">{view.title}</h1>
       <p className="mt-3 text-sm leading-relaxed text-mute">
         {view.groomName}さん・{view.brideName}さんにゆかりのある数字を予想して、
@@ -112,13 +112,13 @@ function JoinForm({ view, act, onJoined }: { view: GameView; act: Act; onJoined:
         </Panel>
       ) : (
         <form
-          className="glass mt-6 rounded-3xl p-5 text-left"
+          className="card mt-6 rounded-3xl p-5 text-left"
           onSubmit={(e) => {
             e.preventDefault();
             if (name.trim()) void join("join", { name });
           }}
         >
-          <label htmlFor="team" className="text-sm font-bold text-gold">チーム名</label>
+          <label htmlFor="team" className="text-sm font-bold text-navy">チーム名</label>
           <input id="team" className="field mt-2" value={name} onChange={(e) => setName(e.target.value)} maxLength={20} placeholder="例: 高校バスケ部" autoComplete="off" />
           <Button type="submit" variant="rose" size="lg" className="mt-4 w-full" disabled={busy || !name.trim()}>このチームで参加する</Button>
           <p className="mt-3 text-xs leading-relaxed text-mute">カードは1チームにつき1枚。代表の方のスマホ1台で参加してください。</p>
@@ -137,7 +137,7 @@ function Waiting({ view, act }: { view: GameView; act: Act }) {
       <p className="mt-1 text-sm text-mute">ゲーム開始までしばらくお待ちください</p>
       <BingoCard cells={view.me!.cells} className="mx-auto mt-5 max-w-xs" />
       <p className="mt-4 text-sm text-mute">
-        準備ができたチーム <span className="text-lg font-black text-gold">{ready}</span> / {view.teams.length}
+        準備ができたチーム <span className="text-lg font-black text-navy">{ready}</span> / {view.teams.length}
       </p>
       <Button variant="soft" className="mt-4" onClick={() => attempt(act("card:edit"))}>カードを編集し直す</Button>
     </div>
@@ -181,7 +181,7 @@ function Board({ view }: { view: GameView }) {
       {view.status === "paused" && <Notice icon="⏸">一時停止中です。再開までお待ちください。</Notice>}
       {view.status === "finished" && (
         <Panel className="animate-rise text-center">
-          <p className="text-sm font-bold text-gold">ゲーム終了</p>
+          <p className="text-sm font-bold text-navy">ゲーム終了</p>
           <p className="mt-1 text-2xl font-black">{mine?.rank ? `${mine.rank}位 おめでとうございます！🎉` : "おつかれさまでした！"}</p>
           <p className="mt-1 text-sm text-mute">{lines} ライン完成</p>
         </Panel>
@@ -192,11 +192,11 @@ function Board({ view }: { view: GameView }) {
         <div>
           <div className="flex items-center gap-1" aria-hidden>
             {Array.from({ length: win }, (_, i) => (
-              <span key={i} className={cx("text-2xl leading-none transition", i < lines ? "text-rose" : "text-white/15")}>♥</span>
+              <span key={i} className={cx("text-2xl leading-none transition", i < lines ? "text-coral" : "text-navy/15")}>♥</span>
             ))}
           </div>
           <p className="mt-1 text-sm font-bold">
-            {mine?.rank ? <span className="text-gold">ビンゴ達成！（{mine.rank}位）</span>
+            {mine?.rank ? <span className="text-navy">ビンゴ達成！（{mine.rank}位）</span>
               : <>{lines} / {win} ライン<span className="ml-2 text-mute">あと {Math.max(0, win - lines)} ライン</span></>}
           </p>
         </div>
@@ -207,7 +207,7 @@ function Board({ view }: { view: GameView }) {
         </div>
       </div>
 
-      {view.stage && <Panel className="animate-rise ring-1 ring-gold/50"><EventShow stage={view.stage} /></Panel>}
+      {view.stage && <Panel className="animate-rise ring-1 ring-sun-deep/50"><EventShow stage={view.stage} /></Panel>}
 
       <BingoCard cells={me.cells} drawn={drawn} fresh={fresh} />
 
@@ -246,7 +246,7 @@ function Board({ view }: { view: GameView }) {
 }
 
 const Notice = ({ icon, children }: { icon: string; children: ReactNode }) => (
-  <p className="rounded-2xl bg-white/8 px-4 py-2.5 text-center text-sm font-bold">
+  <p className="rounded-2xl bg-navy/5 px-4 py-2.5 text-center text-sm font-bold">
     <span className="mr-1.5" aria-hidden>{icon}</span>{children}
   </p>
 );

@@ -103,9 +103,9 @@ export function CardBuilder({ view, act }: { view: GameView; act: Act }) {
   const numbers = Array.from({ length: max - min + 1 }, (_, i) => min + i);
   return (
     <div className="pb-28">
-      <div className="sticky top-12 z-10 -mx-4 bg-night-900/85 px-4 pt-3 pb-3 backdrop-blur-md">
+      <div className="sticky top-12 z-10 -mx-4 bg-paper/90 px-4 pt-3 pb-3 backdrop-blur-md">
         <p className="mb-2 text-center text-sm text-mute">
-          <span className="font-bold text-gold">二人にゆかりのありそうな数字</span>を狙って並べよう！
+          <span className="font-bold text-navy">二人にゆかりのありそうな数字</span>を狙って並べよう！
         </p>
         <BingoCard cells={cells} selected={selected} errors={errors} onCell={setSelected} className="mx-auto w-full max-w-[min(17.5rem,42dvh)]" />
       </div>
@@ -113,7 +113,7 @@ export function CardBuilder({ view, act }: { view: GameView; act: Act }) {
       <div className="mt-3 flex items-center justify-between gap-2 text-sm">
         <p className="text-mute">
           {selected != null
-            ? <>選択中のマスに入れる数字をタップ{cells[selected] != null && <span className="text-cream">（いま {cells[selected]}）</span>}</>
+            ? <>選択中のマスに入れる数字をタップ{cells[selected] != null && <span className="text-navy">（いま {cells[selected]}）</span>}</>
             : "変更したいマスをタップ"}
         </p>
         <Button size="sm" variant="ghost" onClick={clearSelected} disabled={selected == null || cells[selected] == null}>このマスを消す</Button>
@@ -131,9 +131,9 @@ export function CardBuilder({ view, act }: { view: GameView; act: Act }) {
               aria-label={`${n}${at != null ? "（使用中）" : ""}`}
               className={cx(
                 "h-11 rounded-xl text-base font-black tabular-nums transition active:scale-90",
-                here ? "bg-gold text-ink ring-2 ring-gold"
-                  : at != null ? "bg-rose-deep/25 text-rose/70 line-through decoration-rose/40"
-                  : "bg-white/10 text-cream hover:bg-white/20",
+                here ? "bg-sun text-navy ring-2 ring-sun-deep"
+                  : at != null ? "bg-coral/20 text-coral-ink/80 line-through decoration-coral-ink/50"
+                  : "bg-navy/8 text-navy hover:bg-navy/15",
               )}
             >
               {n}
@@ -143,7 +143,7 @@ export function CardBuilder({ view, act }: { view: GameView; act: Act }) {
       </div>
       <p className="mt-2 text-center text-xs text-mute">取り消し線の数字は使用中です。タップすると、選択中のマスと入れ替わります。</p>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-white/10 bg-night-900/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md">
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-navy/15 bg-paper/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md">
         <div className="mx-auto flex max-w-md items-center gap-2">
           <Button variant="soft" onClick={fillRandom} disabled={filled === 24}>🎲 おまかせ</Button>
           <Button variant="ghost" onClick={clearAll} disabled={filled === 0} aria-label="カードを空にする">🗑</Button>

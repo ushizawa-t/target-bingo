@@ -10,11 +10,12 @@ export const cx = (...parts: (string | false | null | undefined)[]) => parts.fil
 
 type Variant = "primary" | "rose" | "ghost" | "danger" | "soft";
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-linear-to-b from-[#ffe9b8] to-gold-deep text-ink shadow-[0_6px_20px_rgb(219_165_63/0.35)] hover:brightness-105",
-  rose: "bg-linear-to-b from-rose to-rose-deep text-white shadow-[0_6px_20px_rgb(233_81_127/0.4)] hover:brightness-110",
-  soft: "bg-white/10 text-cream hover:bg-white/15 border border-white/15",
-  ghost: "text-mute hover:text-cream hover:bg-white/8",
-  danger: "bg-[#ff5a6b]/15 text-[#ff9aa5] border border-[#ff5a6b]/40 hover:bg-[#ff5a6b]/25",
+  // 見本どおり: イエローとブルーの塗りにはネイビーの文字、コーラルの塗りには白い文字
+  primary: "bg-sun text-navy shadow-[0_3px_0_var(--color-sun-deep)] hover:brightness-105",
+  rose: "bg-coral text-white shadow-[0_3px_0_var(--color-coral-deep)] hover:brightness-105",
+  soft: "bg-sky/45 text-navy shadow-[0_2px_0_rgb(94_159_182/0.55)] hover:bg-sky/60",
+  ghost: "text-mute hover:text-navy hover:bg-navy/8",
+  danger: "bg-danger/10 text-danger border border-danger/40 hover:bg-danger/20",
 };
 const SIZES = {
   sm: "px-3 py-1.5 text-sm rounded-xl gap-1.5",
@@ -39,10 +40,10 @@ export function Button({
 
 export function Panel({ title, action, className, children }: { title?: ReactNode; action?: ReactNode; className?: string; children: ReactNode }) {
   return (
-    <section className={cx("glass rounded-3xl p-4 sm:p-5", className)}>
+    <section className={cx("card rounded-3xl p-4 sm:p-5", className)}>
       {(title || action) && (
         <header className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-sm font-bold tracking-wider text-gold">{title}</h2>
+          <h2 className="text-sm font-bold tracking-wider text-navy">{title}</h2>
           {action}
         </header>
       )}
@@ -53,10 +54,10 @@ export function Panel({ title, action, className, children }: { title?: ReactNod
 
 type Tone = "gold" | "rose" | "mint" | "mute";
 const TONES: Record<Tone, string> = {
-  gold: "bg-gold/15 text-gold border-gold/40",
-  rose: "bg-rose/15 text-rose border-rose/40",
-  mint: "bg-mint/15 text-mint border-mint/40",
-  mute: "bg-white/8 text-mute border-white/15",
+  gold: "bg-sun/55 text-navy border-sun-deep/70",
+  rose: "bg-coral/18 text-coral-ink border-coral/55",
+  mint: "bg-sky/40 text-navy border-sky-deep/60",
+  mute: "bg-navy/6 text-mute border-navy/15",
 };
 export function Badge({ tone = "mute", className, children }: { tone?: Tone; className?: string; children: ReactNode }) {
   return (
@@ -90,7 +91,7 @@ export function Toggle({ checked, onChange, label, hint }: { checked: boolean; o
         <span className="block font-bold">{label}</span>
         {hint && <span className="block text-xs text-mute">{hint}</span>}
       </span>
-      <span className={cx("relative h-7 w-12 shrink-0 rounded-full transition", checked ? "bg-rose-deep" : "bg-white/15")}>
+      <span className={cx("relative h-7 w-12 shrink-0 rounded-full transition", checked ? "bg-coral" : "bg-navy/20")}>
         <span className={cx("absolute top-1 size-5 rounded-full bg-white shadow transition-all", checked ? "left-6" : "left-1")} />
         <span className="sr-only">{checked ? "オン" : "オフ"}</span>
       </span>
@@ -102,7 +103,7 @@ export function Segmented<T extends string | number>({ options, value, onChange,
   options: { value: T; label: ReactNode }[]; value: T; onChange: (v: T) => void; disabled?: boolean;
 }) {
   return (
-    <div className={cx("inline-flex rounded-2xl bg-black/30 p-1", disabled && "opacity-50")} role="radiogroup">
+    <div className={cx("inline-flex rounded-2xl bg-navy/8 p-1", disabled && "opacity-50")} role="radiogroup">
       {options.map((o) => (
         <button
           key={String(o.value)}
@@ -111,7 +112,7 @@ export function Segmented<T extends string | number>({ options, value, onChange,
           aria-checked={o.value === value}
           disabled={disabled}
           onClick={() => onChange(o.value)}
-          className={cx("rounded-xl px-3.5 py-1.5 text-sm font-bold transition", o.value === value ? "bg-gold text-ink shadow" : "text-mute hover:text-cream")}
+          className={cx("rounded-xl px-3.5 py-1.5 text-sm font-bold transition", o.value === value ? "bg-navy text-paper shadow" : "text-mute hover:text-navy")}
         >
           {o.label}
         </button>
@@ -123,7 +124,7 @@ export function Segmented<T extends string | number>({ options, value, onChange,
 export function Stepper({ value, min, max, onChange, disabled, unit }: {
   value: number; min: number; max: number; onChange: (v: number) => void; disabled?: boolean; unit?: string;
 }) {
-  const btn = "size-9 rounded-xl bg-white/10 text-lg font-black hover:bg-white/20 disabled:opacity-30";
+  const btn = "size-9 rounded-xl bg-navy/8 text-lg font-black hover:bg-navy/15 disabled:opacity-30";
   return (
     <div className="inline-flex items-center gap-2">
       <button type="button" className={btn} disabled={disabled || value <= min} onClick={() => onChange(value - 1)} aria-label="減らす">−</button>
@@ -157,17 +158,17 @@ export function Modal({ open, onClose, title, children, footer, wide }: {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true">
-      <div className="animate-fade absolute inset-0 bg-night-950/75 backdrop-blur-sm" onClick={onClose} />
+      <div className="animate-fade absolute inset-0 bg-navy/45 backdrop-blur-sm" onClick={onClose} />
       <div className={cx(
-        "animate-sheet relative flex max-h-[90dvh] w-full flex-col rounded-t-3xl border border-white/15 bg-night-800 shadow-2xl sm:rounded-3xl",
+        "animate-sheet relative flex max-h-[90dvh] w-full flex-col rounded-t-3xl border border-navy/15 bg-paper shadow-[0_20px_60px_rgb(38_52_76/0.35)] sm:rounded-3xl",
         wide ? "sm:max-w-2xl" : "sm:max-w-md",
       )}>
         <header className="flex items-center justify-between gap-3 px-5 pt-5 pb-3">
           <h2 className="text-lg font-black">{title}</h2>
-          <button type="button" onClick={onClose} className="grid size-9 place-items-center rounded-full bg-white/10 text-mute hover:text-cream" aria-label="閉じる">✕</button>
+          <button type="button" onClick={onClose} className="grid size-9 place-items-center rounded-full bg-navy/8 text-mute hover:text-navy" aria-label="閉じる">✕</button>
         </header>
         <div className="overflow-y-auto px-5 pb-4">{children}</div>
-        {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-white/10 px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{footer}</footer>}
+        {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-navy/15 px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{footer}</footer>}
       </div>
     </div>
   );
@@ -244,8 +245,8 @@ export function Overlays() {
       <div className="pointer-events-none fixed inset-x-0 top-3 z-[60] flex flex-col items-center gap-2 px-4" aria-live="polite">
         {state.toasts.map((t) => (
           <div key={t.id} className={cx(
-            "animate-rise max-w-md rounded-2xl border px-4 py-2.5 text-sm font-bold shadow-xl backdrop-blur",
-            t.tone === "error" ? "border-[#ff5a6b]/50 bg-[#4a1524]/95 text-[#ffc2c9]" : "border-gold/40 bg-night-700/95 text-cream",
+            "animate-rise max-w-md rounded-2xl border px-4 py-2.5 text-sm font-bold shadow-xl",
+            t.tone === "error" ? "border-danger bg-danger text-white" : "border-navy bg-navy text-paper",
           )}>
             {t.tone === "error" ? "⚠️ " : "✨ "}{t.text}
           </div>
@@ -261,7 +262,7 @@ export function Logo({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
   const cls = { sm: "text-xl", md: "text-4xl", lg: "text-6xl sm:text-7xl" }[size];
   return (
     <span className={cx("font-display font-black italic tracking-tight", cls)}>
-      <span className="text-gilded">Target</span> <span className="text-rose">Bingo</span>
+      <span className="text-pop">Target</span> <span className="text-coral">Bingo</span>
     </span>
   );
 }
@@ -269,7 +270,7 @@ export function Logo({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
 export function ConnectionDot({ connected }: { connected: boolean }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-mute" role="status">
-      <span className={cx("size-2 rounded-full", connected ? "bg-mint" : "animate-pulse bg-[#ff5a6b]")} />
+      <span className={cx("size-2 rounded-full", connected ? "bg-sky-deep" : "animate-pulse bg-danger")} />
       {connected ? "接続中" : "再接続中…"}
     </span>
   );
@@ -278,7 +279,7 @@ export function ConnectionDot({ connected }: { connected: boolean }) {
 /** 効果音・アニメーションの ON/OFF */
 export function PrefButtons({ scope }: { scope: Scope }) {
   const { sound, anim, setSound, setAnim } = usePrefs(scope);
-  const btn = "grid h-9 min-w-9 place-items-center rounded-full bg-white/10 px-2 text-sm hover:bg-white/20";
+  const btn = "grid h-9 min-w-9 place-items-center rounded-full bg-navy/8 px-2 text-sm hover:bg-navy/15";
   return (
     <span className="inline-flex gap-1.5">
       <button
@@ -307,7 +308,7 @@ export function QR({ text, className }: { text: string; className?: string }) {
   const [src, setSrc] = useState("");
   useEffect(() => {
     let alive = true;
-    QRCode.toDataURL(text, { width: 640, margin: 1, color: { dark: "#2a1a45", light: "#fffaf0" } })
+    QRCode.toDataURL(text, { width: 640, margin: 1, color: { dark: "#26344c", light: "#ffffff" } })
       .then((url) => alive && setSrc(url))
       .catch(() => alive && setSrc(""));
     return () => {
@@ -315,7 +316,7 @@ export function QR({ text, className }: { text: string; className?: string }) {
     };
   }, [text]);
   return (
-    <div className={cx("aspect-square overflow-hidden rounded-3xl bg-[#fffaf0] p-2 shadow-xl", className)}>
+    <div className={cx("aspect-square overflow-hidden rounded-3xl border-2 border-navy/10 bg-white p-2 shadow-[0_4px_0_rgb(38_52_76/0.1)]", className)}>
       {src && <img src={src} alt="参加用QRコード" className="size-full" />}
     </div>
   );
