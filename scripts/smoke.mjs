@@ -67,6 +67,8 @@ function connect(params) {
     });
   return client;
 }
+/** 抽選のあと、参加者の画面の演出が終わって次の抽選を始められるようになるまで待つ */
+const settle = (ms = 2600) => new Promise((r) => setTimeout(r, ms));
 const rejects = async (promise, pattern) => {
   try {
     await promise;
@@ -157,8 +159,12 @@ check("開始後は参加できない", await rejects(connect({ code }).ready.th
 await host.act("draw", { expectSeq: 0 });
 await g1.until((v) => v.draws.length === 1);
 check("通常抽選が参加者に届く", g1.view.drawn.length === 1 && g1.view.draws[0].type === "normal");
-check("二重送信を拒否する", await rejects(host.act("draw", { expectSeq: 0 }), /古く/));
+check("演出中は次の抽選を始められない", await rejects(host.act("draw", { expectSeq: 1 }), /演出が終わるまで/));
+check("演出中は特殊ルールも始められない", await rejects(host.act("stage:start", { rule: "neighbors", base: 40 }), /演出が終わるまで/));
+// 押し間違いにすぐ対処できるよう、取り消しは演出中でもできる
 await host.act("undo", { expectSeq: 1 });
+await settle(4700);
+check("二重送信を拒否する", await rejects(host.act("draw", { expectSeq: 0 }), /古く/));
 await g1.until((v) => v.drawn.length === 0);
 check("直前の抽選を取り消すと全画面で元に戻る", g1.view.draws[0].cancelled === true && g1.view.status === "playing");
 
@@ -173,6 +179,7 @@ check("「次の演出」で1つずつ公開される", g1.view.stage.items[0].n
 await host.act("stage:commit", { expectSeq: host.view.draws.length });
 await g1.until((v) => v.drawn.length === 2);
 check("一斉オープンでカードが開く", g1.view.drawn.join() === "5,12" && g1.view.teams.find((t) => t.id === g1.view.me.id).mask[0]);
+await settle();
 
 // クイズ: 正解発表前に答えが漏れない
 const quiz = host.view.host.quizzes[0];
@@ -180,6 +187,7 @@ await host.act("stage:start", { rule: "quiz", quizId: quiz.id });
 await g2.until((v) => v.stage?.rule === "quiz");
 check("クイズの正解は発表まで参加者に渡らない", g2.view.stage.question === quiz.question && g2.view.stage.items.length === 0);
 await host.act("stage:commit", { expectSeq: host.view.draws.length });
+await settle();
 
 // 前後賞（基準 8 → 7,8,9）と LOVEナンバー（23, 範囲内, 既出の 5 を含める）
 await host.act("stage:start", { rule: "neighbors", base: 8 });
@@ -187,6 +195,7 @@ await host.act("stage:commit", { expectSeq: host.view.draws.length });
 await host.until((v) => !v.stage && v.drawn.includes(9));
 check("前後賞で n-1, n, n+1 が開く", [7, 8, 9].every((n) => host.view.drawn.includes(n)));
 check("まだ勝者はいない", host.view.status === "playing");
+await settle();
 await host.act("stage:start", { rule: "love", numbers: [5, 23, 11] });
 check("既出の数字は「抽選済み」になる", host.view.host.stageFull.items.find((i) => i.number === 5).status === "already");
 await host.act("stage:commit", { expectSeq: host.view.draws.length });

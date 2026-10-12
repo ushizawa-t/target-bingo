@@ -370,42 +370,56 @@ export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
 
 const inRange = (view: GameView, n?: number) => n != null && n >= view.settings.min && n <= view.settings.max;
 
-/** 運命の数字: 新郎・新婦がそれぞれ最大3個 */
-export function DestinyPanel({ view, act }: { view: GameView; act: Act }) {
-  const saved = view.host!.destiny;
-  const pad = (list: number[]) => [0, 1, 2].map((i) => (list[i] != null ? String(list[i]) : ""));
-  const [groom, setGroom] = useState(() => pad(saved.groom));
-  const [bride, setBride] = useState(() => pad(saved.bride));
-  const numbers = (list: string[]) => [...new Set(list.filter((v) => v.trim() !== "").map(Number))];
-  // 入力欄の位置ではなく、数字の中身が保存済みと違うときだけ「未保存」とみなす
-  const dirty = numbers(groom).join() !== saved.groom.join() || numbers(bride).join() !== saved.bride.join();
+/** 運命の数字の入力欄の中身（新郎・新婦それぞれ3つ）。空欄は「未入力」 */
+export type DestinyDraft = { groom: string[]; bride: string[] };
+const padDestiny = (list: number[]) => [0, 1, 2].map((i) => (list[i] != null ? String(list[i]) : ""));
+export const destinyDraft = (saved: { groom: number[]; bride: number[] }): DestinyDraft => ({
+  groom: padDestiny(saved.groom), bride: padDestiny(saved.bride),
+});
+export const destinyNumbers = (list: string[]) => [...new Set(list.filter((v) => v.trim() !== "").map(Number))];
 
-  const save = async () => {
-    if (await attempt(act("destiny:set", { groom: numbers(groom), bride: numbers(bride) }))) toast("運命の数字を保存しました");
-  };
-  const row = (name: string, list: string[], set: (v: string[]) => void) => (
+/** 運命の数字の入力欄（新郎・新婦がそれぞれ最大3個） */
+export function DestinyInputs({ view, value, onChange }: { view: GameView; value: DestinyDraft; onChange: (next: DestinyDraft) => void }) {
+  const row = (side: "groom" | "bride", name: string) => (
     <div className="flex items-center gap-2">
       <span className="w-20 shrink-0 truncate text-sm font-bold">{name}</span>
-      {list.map((v, i) => (
+      {value[side].map((v, i) => (
         <input
           key={i}
           className="field !px-1 text-center font-black"
           inputMode="numeric"
           value={v}
           aria-label={`${name}の運命の数字 ${i + 1}`}
-          onChange={(e) => set(list.map((x, k) => (k === i ? e.target.value.replace(/\D/g, "").slice(0, 2) : x)))}
+          onChange={(e) => onChange({ ...value, [side]: value[side].map((x, k) => (k === i ? e.target.value.replace(/\D/g, "").slice(0, 2) : x)) })}
           placeholder="–"
         />
       ))}
     </div>
   );
   return (
+    <div className="space-y-2">
+      {row("groom", view.groomName)}
+      {row("bride", view.brideName)}
+    </div>
+  );
+}
+
+/** 運命の数字の事前登録（「二人の数字」タブ） */
+export function DestinyPanel({ view, act }: { view: GameView; act: Act }) {
+  const saved = view.host!.destiny;
+  const [draft, setDraft] = useState(() => destinyDraft(saved));
+  const groom = destinyNumbers(draft.groom);
+  const bride = destinyNumbers(draft.bride);
+  // 入力欄の位置ではなく、数字の中身が保存済みと違うときだけ「未保存」とみなす
+  const dirty = groom.join() !== saved.groom.join() || bride.join() !== saved.bride.join();
+
+  const save = async () => {
+    if (await attempt(act("destiny:set", { groom, bride }))) toast("運命の数字を保存しました");
+  };
+  return (
     <Panel title="運命の数字（新郎・新婦がそれぞれ最大3個）" action={<Button size="sm" onClick={save} disabled={!dirty}>保存</Button>}>
-      <div className="space-y-2">
-        {row(view.groomName, groom, setGroom)}
-        {row(view.brideName, bride, setBride)}
-      </div>
-      <p className="mt-2 text-xs text-mute">当日その場で選んでもらう場合は、発動の直前にここへ入力します。</p>
+      <DestinyInputs view={view} value={draft} onChange={setDraft} />
+      <p className="mt-2 text-xs text-mute">当日その場で選んでもらう場合は、空のままで構いません。発動するときの画面で入力できます。</p>
     </Panel>
   );
 }

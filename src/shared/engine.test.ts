@@ -3,6 +3,7 @@ import {
   applyAction, buildView, cellErrors, completedLines, computeStandings, createGame, drawnNumbers,
   GameError, loveCandidates, memoryNumbers, reachCount, spurtPool, type Action,
 } from "./engine";
+import { drawLockRemaining, lockDuration, revealDuration } from "./timing";
 import type { Actor, Cell, Game } from "./types";
 
 const HOST: Actor = { role: "host" };
@@ -207,6 +208,22 @@ describe("特殊ルール", () => {
     expect(ev.items.find((i) => i.number === 11)!.status).toBe("already");
   });
 
+  it("運命の数字: 発動時にその場で入力した数字が使われ、保存もされる", () => {
+    let { game } = setup();
+    game = host(game, { type: "destiny:set", groom: [1, 2, 3], bride: [4] });
+    game = host(game, { type: "stage:start", rule: "destiny", groom: [50, 51], bride: [52] });
+    expect(game.stage!.items.map((i) => i.number)).toEqual([50, 51, 52]);
+    expect(game.destiny).toEqual({ groom: [50, 51], bride: [52] });
+    game = host(game, { type: "stage:commit" });
+    expect(game.draws.at(-1)!.opened).toEqual([50, 51, 52]);
+    // 入力が不正なら演出を始めず、保存済みの数字も変えない
+    expect(() => host(game, { type: "stage:start", rule: "destiny", groom: [1, 2, 3, 4], bride: [] })).toThrow(/3個まで/);
+    expect(() => host(game, { type: "stage:start", rule: "destiny", groom: [], bride: [] })).toThrow(/登録されていません/);
+    expect(game.destiny.groom).toEqual([50, 51]);
+    // 数字を渡さなければ、保存済みの数字を使う
+    expect(host(game, { type: "stage:start", rule: "destiny" }).stage!.items).toHaveLength(3);
+  });
+
   it("記念日: 月と日を一斉に開放する", () => {
     let { game } = setup();
     game = host(game, { type: "stage:start", rule: "anniversary", memoryId: game.memories[0].id });
@@ -342,6 +359,21 @@ describe("クイズのヒント", () => {
     game.quizzes.push({ id: "old", question: "昔のクイズ", answer: 20, episode: "" }, { id: "out", question: "範囲外", answer: 80, episode: "" });
     expect(buildView(game, GUEST).hints).toEqual(["昔のクイズ"]);
     expect(buildView(host(game, { type: "start" }), GUEST).hints).toEqual([]);
+  });
+});
+
+describe("連続抽選の待ち時間", () => {
+  it("演出の長さ + 余裕のぶんだけ、次の抽選を待たせる", () => {
+    expect(drawLockRemaining([], 1000)).toBe(0);
+    const normal = [{ type: "normal" as const, at: 10_000 }];
+    expect(drawLockRemaining(normal, 10_000)).toBe(lockDuration("normal"));
+    expect(drawLockRemaining(normal, 10_000 + lockDuration("normal") - 1)).toBe(1);
+    expect(drawLockRemaining(normal, 10_000 + lockDuration("normal"))).toBe(0);
+    // 一斉オープンは演出が短いぶん、待ち時間も短い
+    expect(lockDuration("love")).toBeLessThan(lockDuration("normal"));
+    expect(lockDuration("normal")).toBeGreaterThan(revealDuration("normal"));
+    // 判定に使うのは最後の抽選だけ
+    expect(drawLockRemaining([...normal, { type: "love" as const, at: 20_000 }], 20_000)).toBe(lockDuration("love"));
   });
 });
 

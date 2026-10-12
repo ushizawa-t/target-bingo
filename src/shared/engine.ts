@@ -331,6 +331,17 @@ function buildStage(game: Game, rule: SpecialRule, payload: Record<string, unkno
   }
 }
 
+/** 運命の数字の入力を検証する（新郎・新婦それぞれ最大3個、範囲内） */
+function parseDestiny(game: Game, groom: unknown, bride: unknown): Game["destiny"] {
+  const side = (raw: unknown) => {
+    const list = intList(raw);
+    if (list.length > 3) fail("運命の数字はそれぞれ3個までです。");
+    if (list.some((n) => !inRange(game, n))) fail(`運命の数字は${game.settings.min}〜${game.settings.max}で入力してください。`);
+    return list;
+  };
+  return { groom: side(groom), bride: side(bride) };
+}
+
 /** 抽選イベントを確定する。同一イベント内の到達者は同着として扱う */
 function commitDraw(game: Game, ev: Omit<DrawEvent, "seq" | "at" | "opened">): void {
   const drawn = new Set(drawnNumbers(game));
@@ -481,16 +492,9 @@ export function applyAction(prev: Game, actor: Actor, action: Action): { game: G
     case "quiz:delete":
       game.quizzes = game.quizzes.filter((q) => q.id !== action.id);
       break;
-    case "destiny:set": {
-      const side = (raw: unknown) => {
-        const list = intList(raw);
-        if (list.length > 3) fail("運命の数字はそれぞれ3個までです。");
-        if (list.some((n) => !inRange(game, n))) fail(`運命の数字は${settings.min}〜${settings.max}で入力してください。`);
-        return list;
-      };
-      game.destiny = { groom: side(action.groom), bride: side(action.bride) };
+    case "destiny:set":
+      game.destiny = parseDestiny(game, action.groom, action.bride);
       break;
-    }
     case "sample": {
       if (game.memories.length || game.quizzes.length) fail("すでに登録があるためサンプルは追加できません。");
       const mem = (m: Omit<Memory, "id">) => game.memories.push({ id: newId(), ...m });
@@ -630,6 +634,10 @@ export function applyAction(prev: Game, actor: Actor, action: Action): { game: G
       const rule = action.rule as SpecialRule;
       if (!SPECIAL_RULES.includes(rule)) return fail("ルールの指定が正しくありません。");
       if (!settings.rules[rule]) fail("このルールは設定で無効になっています。");
+      // 運命の数字は、発動の画面でその場で入力された数字があれば、それを保存して使う
+      if (rule === "destiny" && (action.groom !== undefined || action.bride !== undefined)) {
+        game.destiny = parseDestiny(game, action.groom, action.bride);
+      }
       game.stage = buildStage(game, rule, action);
       break;
     }

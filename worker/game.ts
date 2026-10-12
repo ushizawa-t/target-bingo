@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { applyAction, buildView, GameError } from "../src/shared/engine";
+import { drawLockRemaining, LOCKED_ACTIONS } from "../src/shared/timing";
 import {
   CLOSE_NOT_FOUND, type Actor, type Cell, type ClientMessage, type DrawEvent, type Game, type ServerMessage,
   type Stage, type Status, type Team,
@@ -205,6 +206,11 @@ export class GameRoom extends DurableObject<Env> {
       const actor = ws.deserializeAttachment() as Actor;
       try {
         const { game, result } = applyAction(this.game, actor, action);
+        // 前の抽選の演出が参加者の画面で流れている間は、次の抽選・演出を確定させない。
+        // 権限や状態の誤りは上で先に弾かれるので、ここに来るのは「待てば通る」操作だけ
+        if (LOCKED_ACTIONS.has(action.type) && drawLockRemaining(this.game.draws, Date.now()) > 0) {
+          throw new GameError("前の抽選の演出が終わるまで、少しお待ちください。");
+        }
         await this.commit(game);
         // 参加した接続は、以後そのチームとして扱う
         if (result?.teamId) ws.serializeAttachment({ role: "team", teamId: String(result.teamId) } satisfies Attachment);

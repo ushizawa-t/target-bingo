@@ -1,12 +1,40 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { RULE_ICONS, RULE_LABELS, SPECIAL_RULES, spurtPool } from "../../shared/engine";
+import { lockDuration } from "../../shared/timing";
 import type { DrawItem, GameView, SpecialRule, Stage } from "../../shared/types";
 import { Ball, EventShow, HistoryList, NumberBoard, Standings } from "../game";
 import { attempt, Badge, Button, confirmDialog, cx, Modal, Panel, StatusBadge } from "../ui";
 import type { Act } from "../useGame";
-import { DestinyPanel, RULE_HINTS } from "./SetupTabs";
+import { destinyDraft, DestinyInputs, destinyNumbers, RULE_HINTS } from "./SetupTabs";
 
 type Run = (type: string, payload?: Record<string, unknown>) => Promise<Record<string, unknown> | undefined>;
+
+/**
+ * 直前の抽選の演出が、参加者とスクリーンの画面で終わるまでの残り時間(ms)。
+ * この間に次の抽選を確定すると、参加者側では2つ目の演出が飛ばされてしまうので、抽選の操作を止める。
+ * サーバー側でも同じ間隔を守らせている（worker/game.ts）。
+ */
+function useDrawLock(view: GameView): number {
+  const count = view.draws.length;
+  const type = view.draws.at(-1)?.type;
+  const seen = useRef(count);
+  const [until, setUntil] = useState(0);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    // 新しい抽選が届いた瞬間から数える（端末とサーバーの時計のずれに左右されない）
+    if (count > seen.current && type) setUntil(Date.now() + lockDuration(type));
+    seen.current = count;
+  }, [count, type]);
+  useEffect(() => {
+    if (until <= Date.now()) return;
+    const timer = setInterval(() => {
+      setTick((n) => n + 1);
+      if (Date.now() >= until) clearInterval(timer);
+    }, 200);
+    return () => clearInterval(timer);
+  }, [until]);
+  return Math.max(0, until - Date.now());
+}
 
 /** 司会者コントロール: 通常抽選、特殊ルール、次の演出、停止・再開、直前操作の取消 */
 export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto: (tab: "lobby" | "result") => void }) {
@@ -19,6 +47,8 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
   const total = view.settings.max - view.settings.min + 1;
   const playing = view.status === "playing";
   const stage = host.stageFull;
+  const lockMs = useDrawLock(view);
+  const locked = lockMs > 0;
 
   // 連打で同じ操作が二重に送られないよう、応答が返るまで操作を止める
   const run: Run = async (type, payload = {}) => {
@@ -121,11 +151,16 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
         <Button
           size="lg"
           variant="rose"
-          className={cx("w-full !py-6 !text-2xl", playing && !stage && !busy && "animate-glow")}
-          disabled={!playing || !!stage || busy}
+          className={cx("w-full !py-6 !text-2xl", playing && !stage && !busy && !locked && "animate-glow")}
+          disabled={!playing || !!stage || busy || locked}
           onClick={() => run("draw", { expectSeq: seq })}
         >
-          <span aria-hidden>🎱</span> 数字を抽選する
+          {locked && playing ? (
+            // 参加者の画面で演出が流れている間は押せない。理由と残り時間を見せる
+            <><span aria-hidden>⏳</span> 演出中… あと {Math.ceil(lockMs / 1000)} 秒</>
+          ) : (
+            <><span aria-hidden>🎱</span> 数字を抽選する</>
+          )}
         </Button>
 
         <Panel title="特殊ルール（スペシャルチャンス）">
@@ -136,7 +171,8 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
                 <button
                   key={r}
                   type="button"
-                  disabled={!playing || !!stage || busy}
+                  // 使い切った・対象がないルールは押せない（理由はバッジに出す）
+                  disabled={!playing || !!stage || busy || locked || !note.ok}
                   onClick={() => setRule(r)}
                   className="flex items-center gap-3 rounded-2xl border border-navy/15 bg-navy/5 p-3 text-left transition hover:border-sun-deep/60 hover:bg-navy/8 active:scale-[0.98] disabled:opacity-40"
                 >
@@ -144,7 +180,7 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
                   <span className="min-w-0 flex-1">
                     <span className="block font-black">{RULE_LABELS[r]}</span>
                     <span className="block text-xs text-mute">{RULE_HINTS[r]}</span>
-                    {note && <Badge tone={note.ok ? "gold" : "mute"} className="mt-1.5">{note.text}</Badge>}
+                    <Badge tone={note.ok ? "gold" : "mute"} className="mt-1.5">{note.text}</Badge>
                   </span>
                 </button>
               );
@@ -164,7 +200,6 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
         <RuleModal
           rule={rule}
           view={view}
-          act={act}
           onClose={() => setRule(null)}
           onStart={async (payload) => {
             if (await run("stage:start", { rule, expectSeq: seq, ...payload })) setRule(null);
@@ -175,31 +210,41 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
   );
 }
 
-/** ルールごとの「あと何回・何個使えるか」 */
-function availability(view: GameView, rule: SpecialRule): { text: string; ok: boolean } | null {
+/** ルールごとの「あと何回・何個使えるか」。ok が false のルールは、いまは発動できない */
+function availability(view: GameView, rule: SpecialRule): { text: string; ok: boolean } {
   const host = view.host!;
-  const fresh = host.candidates.filter((c) => c.inRange && !c.drawn).length;
+  const { min, max } = view.settings;
+  const drawn = new Set(view.drawn);
+  const usable = (n?: number) => n != null && n >= min && n <= max && !drawn.has(n);
   switch (rule) {
-    case "love":
-      return { text: `未発表 ${fresh}個`, ok: fresh > 0 };
+    case "love": {
+      const fresh = host.candidates.filter((c) => c.inRange && !c.drawn).length;
+      return fresh > 0 ? { text: `未発表 ${fresh}個`, ok: true } : { text: host.candidates.length ? "すべて発表済み" : "数字が未登録", ok: false };
+    }
     case "destiny": {
-      const n = new Set([...host.destiny.groom, ...host.destiny.bride]).size;
-      return n ? { text: `${n}個 登録済み`, ok: true } : { text: "未登録", ok: false };
+      // 数字は発動の画面でその場で入力できるので、未登録や発表済みでも押せる
+      const numbers = [...new Set([...host.destiny.groom, ...host.destiny.bride])];
+      if (numbers.length === 0) return { text: "発動時に入力", ok: true };
+      const fresh = numbers.filter(usable).length;
+      return { text: fresh > 0 ? `${numbers.length}個 登録済み` : "発表済み（入力し直せます）", ok: true };
     }
     case "anniversary": {
-      const n = host.memories.filter((m) => m.kind === "date").length;
-      return { text: `記念日 ${n}件`, ok: n > 0 };
+      const dates = host.memories.filter((m) => m.kind === "date");
+      const fresh = dates.filter((m) => usable(m.month) || usable(m.day)).length;
+      return fresh > 0 ? { text: `記念日 ${fresh}件`, ok: true } : { text: dates.length ? "すべて発表済み" : "記念日が未登録", ok: false };
     }
+    case "neighbors":
+      return { text: "数字を指定", ok: true };
     case "quiz": {
-      const n = host.quizzes.filter((q) => !host.usedQuizIds.includes(q.id)).length;
-      return { text: `残り ${n}問`, ok: n > 0 };
+      const rest = host.quizzes.filter((q) => !host.usedQuizIds.includes(q.id)).length;
+      return rest > 0 ? { text: `残り ${rest}問`, ok: true } : { text: host.quizzes.length ? "すべて出題済み" : "クイズが未登録", ok: false };
     }
     case "lastSpurt": {
-      const n = Math.max(0, view.settings.spurtUses - host.spurtUsed);
-      return { text: `残り ${n}回`, ok: n > 0 };
+      const rest = Math.max(0, view.settings.spurtUses - host.spurtUsed);
+      if (rest === 0) return { text: "使用済み（残り 0回）", ok: false };
+      const fresh = spurtPool({ memories: host.memories, settings: view.settings, draws: view.draws }).filter((p) => !drawn.has(p.number)).length;
+      return fresh > 0 ? { text: `残り ${rest}回`, ok: true } : { text: "選べる数字がありません", ok: false };
     }
-    default:
-      return null;
   }
 }
 
@@ -287,8 +332,8 @@ function StagePanel({ stage, run, seq, busy }: { stage: Stage; run: Run; seq: nu
 
 /* ------------------------------ 特殊ルールの発動設定 ------------------------------ */
 
-function RuleModal({ rule, view, act, onClose, onStart }: {
-  rule: SpecialRule; view: GameView; act: Act; onClose: () => void; onStart: (payload: Record<string, unknown>) => void;
+function RuleModal({ rule, view, onClose, onStart }: {
+  rule: SpecialRule; view: GameView; onClose: () => void; onStart: (payload: Record<string, unknown>) => void;
 }) {
   const host = view.host!;
   const { min, max } = view.settings;
@@ -296,6 +341,7 @@ function RuleModal({ rule, view, act, onClose, onStart }: {
   const [picked, setPicked] = useState<number[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
   const [base, setBase] = useState("");
+  const [destiny, setDestiny] = useState(() => destinyDraft(host.destiny));
 
   const toggle = (n: number, limit: number) =>
     setPicked((p) => (p.includes(n) ? p.filter((x) => x !== n) : p.length < limit ? [...p, n] : p));
@@ -432,14 +478,29 @@ function RuleModal({ rule, view, act, onClose, onStart }: {
       </>
     );
   } else {
-    const count = new Set([...host.destiny.groom, ...host.destiny.bride]).size;
-    payload = count > 0 ? {} : null;
+    // この画面で入力した数字を、そのまま発動に使う（保存の操作は要らない）
+    const groom = destinyNumbers(destiny.groom);
+    const bride = destinyNumbers(destiny.bride);
+    const all = [...new Set([...groom, ...bride])];
+    const invalid = all.filter((n) => n < min || n > max);
+    payload = all.length > 0 && invalid.length === 0 && groom.length <= 3 && bride.length <= 3 ? { groom, bride } : null;
     body = (
       <>
         <p className="mb-3 text-sm text-mute">
-          {view.groomName}さん・{view.brideName}さんが選んだ数字（最大6個）を一斉に発表します。変更したら「保存」を押してからスタートしてください。
+          {view.groomName}さん・{view.brideName}さんが選んだ数字（それぞれ最大3個）を一斉に発表します。ここに入力されている数字が、そのまま使われます。
         </p>
-        <DestinyPanel view={view} act={act} />
+        <DestinyInputs view={view} value={destiny} onChange={setDestiny} />
+        {invalid.length > 0 && <p className="mt-2 text-sm font-bold text-danger" role="alert">{min}〜{max} の数字で入力してください（{invalid.join("・")}）</p>}
+        {all.length > 0 && invalid.length === 0 && (
+          <div className="mt-4 flex flex-wrap justify-center gap-3 rounded-2xl bg-navy/5 p-3 text-2xl">
+            {all.map((n) => (
+              <div key={n} className="flex flex-col items-center gap-1">
+                <Ball n={n} tone={drawn.has(n) ? "dim" : "gold"} />
+                <span className="text-xs font-bold text-mute">{drawn.has(n) ? "抽選済み" : "開放されます"}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </>
     );
   }

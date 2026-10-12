@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CLOSE_NOT_FOUND, CLOSE_UNAUTHORIZED, type DrawEvent, type GameView, type ServerMessage } from "../shared/types";
+import { OPEN_MS, ROLL_MS, SHOW_MS } from "../shared/timing";
 import { getAnim } from "./prefs";
 
 const PING_INTERVAL_MS = 20_000;
 const ACTION_TIMEOUT_MS = 8_000;
-/** 通常抽選: ドラムロール → 数字の発表 → カードへ反映 */
-export const ROLL_MS = 1900;
-export const SHOW_MS = 2100;
-/** 特殊ルールの一斉オープン */
-export const OPEN_MS = 1900;
+export { OPEN_MS, ROLL_MS, SHOW_MS };
 
 export type Credential = { role: "host"; key: string } | { role: "team"; token: string } | { role: "guest" };
 
