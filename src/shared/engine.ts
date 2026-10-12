@@ -182,6 +182,18 @@ export function loveCandidates(game: NumberSource): Candidate[] {
     }));
 }
 
+/**
+ * カード作成中に参加者へ見せるクイズのヒント（問題文だけ）。
+ * 公開を外したクイズと、正解が数字の範囲外で当たりようのないクイズは出さない。
+ * カードを作る段階のためのものなので、開始後は空にする。
+ */
+export function quizHints(game: Pick<Game, "quizzes" | "settings" | "status">): string[] {
+  if (game.status !== "lobby") return [];
+  return game.quizzes
+    .filter((q) => q.hint !== false && q.answer >= game.settings.min && q.answer <= game.settings.max)
+    .map((q) => q.question);
+}
+
 /** ラストスパートで選べる数字（LOVEナンバー + 記念日数字の前後） */
 export function spurtPool(game: NumberSource): { number: number; neighbor: boolean }[] {
   const direct = new Set(loveCandidates(game).map((c) => c.number));
@@ -458,6 +470,7 @@ export function applyAction(prev: Game, actor: Actor, action: Action): { game: G
       if (answer == null || !inRange(game, answer)) return fail(`正解は${settings.min}〜${settings.max}の数字で入力してください。`);
       const q: Quiz = {
         id: typeof raw.id === "string" && raw.id ? raw.id : newId(), question, answer, episode: text(raw.episode, 300),
+        hint: raw.hint !== false,
       };
       const i = game.quizzes.findIndex((x) => x.id === q.id);
       if (i >= 0) game.quizzes[i] = q;
@@ -740,6 +753,7 @@ export function buildView(game: Game, who: Actor): GameView {
     drawn: drawnNumbers(game),
     stage,
     newWinners: latestWinners(game),
+    hints: quizHints(game),
   };
 
   if (actor.role === "team") {

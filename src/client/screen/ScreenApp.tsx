@@ -160,6 +160,32 @@ function TeamRow({ team, win }: { team: TeamView; win: number }) {
 
 const moreTeams = (rest: number) => `ほか ${rest} チーム`;
 
+const HINT_INTERVAL_MS = 7000;
+
+/** 参加を待つ間、クイズのヒント（問題文）を1問ずつ順番に見せる。ヒントが無ければ案内文を出す */
+function HintTicker({ hints, fallback }: { hints: string[]; fallback: string }) {
+  const [tick, setTick] = useState(0);
+  const count = hints.length;
+  useEffect(() => {
+    if (count < 2) return;
+    const timer = setInterval(() => setTick((n) => n + 1), HINT_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [count]);
+  if (count === 0) return <p className="mt-[0.8em] text-center text-[1.05em] text-mute">{fallback}</p>;
+  const index = tick % count;
+  return (
+    <div className="mt-[0.8em] rounded-[1em] bg-sun/40 px-[1.1em] py-[0.7em]">
+      <p className="text-[0.85em] font-bold text-mute">
+        <span aria-hidden>💡 </span>クイズのヒント {index + 1} / {count}　答えの数字を予想して、カードに入れておこう！
+      </p>
+      {/* 問題ごとに高さが変わって上のチーム一覧が動かないよう、3行ぶんの高さを確保する */}
+      <p key={index} className="animate-rise mt-[0.2em] line-clamp-3 min-h-[3.9em] text-[1.15em] leading-[1.3] font-black">
+        <span className="mr-[0.3em] text-coral-ink">Q.</span>{hints[index]}
+      </p>
+    </div>
+  );
+}
+
 /* ------------------------------ 各状態の画面 ------------------------------ */
 
 function Lobby({ view }: { view: GameView }) {
@@ -203,9 +229,7 @@ function Lobby({ view }: { view: GameView }) {
             )}
           />
         )}
-        <p className="mt-[0.8em] text-center text-[1.05em] text-mute">
-          {view.groomName}さん・{view.brideName}さんにゆかりの数字を予想して、カードを作ろう！
-        </p>
+        <HintTicker hints={view.hints} fallback={`${view.groomName}さん・${view.brideName}さんにゆかりの数字を予想して、カードを作ろう！`} />
       </section>
     </main>
   );

@@ -119,6 +119,13 @@ check("参加者は guest として接続される", g1.view.role === "guest" &&
 check("参加者は抽選できない", await rejects(g1.act("draw"), /司会者だけ/));
 check("参加者は設定を変更できない", await rejects(g1.act("settings", { winLines: 1 }), /司会者だけ/));
 check("参加者に二人の数字が漏れない", !JSON.stringify(g1.view).includes("誕生日"));
+const hintQuiz = host.view.host.quizzes[0];
+check("クイズの問題文がヒントとして参加者に届く", g1.view.hints.includes(hintQuiz.question) && g1.view.hints.length === 2);
+check("ヒントに正解とエピソードは含まれない", !JSON.stringify(g1.view).includes(hintQuiz.episode));
+await host.act("quiz:save", { quiz: { ...hintQuiz, hint: false } });
+await g1.until((v) => v.hints.length === 1);
+check("公開を外したクイズはヒントから消える", !g1.view.hints.includes(hintQuiz.question));
+await host.act("quiz:save", { quiz: { ...hintQuiz, hint: true } });
 
 const j1 = await g1.act("join", { name: "チーム桜" });
 await g1.until((v) => v.role === "team");
@@ -142,6 +149,7 @@ check("司会者以外に他チームのカードは渡らない", g1.view.teams
 // ---------- 進行 ----------
 await host.act("start");
 await g1.until((v) => v.status === "playing");
+check("開始後はヒントを配らない", g1.view.hints.length === 0);
 check("開始が全画面に届く", g2.view.status === "playing" || (await g2.until((v) => v.status === "playing")) != null);
 check("開始後は参加できない", await rejects(connect({ code }).ready.then((c) => c.act("join", { name: "遅刻" })), /始まっています/));
 

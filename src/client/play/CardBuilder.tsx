@@ -4,6 +4,7 @@ import type { Cell, GameView } from "../../shared/types";
 import { BingoCard } from "../game";
 import { attempt, Button, confirmDialog, cx } from "../ui";
 import type { Act } from "../useGame";
+import { HintButton } from "./Hints";
 
 const SAVE_DELAY_MS = 700;
 
@@ -104,9 +105,17 @@ export function CardBuilder({ view, act }: { view: GameView; act: Act }) {
   return (
     <div className="pb-28">
       <div className="sticky top-12 z-10 -mx-4 bg-paper/90 px-4 pt-3 pb-3 backdrop-blur-md">
-        <p className="mb-2 text-center text-sm text-mute">
-          <span className="font-bold text-navy">二人にゆかりのありそうな数字</span>を狙って並べよう！
-        </p>
+        {view.hints.length > 0 ? (
+          // ヒントがあるときは、案内とヒントのボタンを1行に並べる（カードを押し下げない）
+          <div className="mx-auto mb-2 flex max-w-sm items-center justify-between gap-2">
+            <p className="min-w-0 text-sm text-mute"><span className="font-bold text-navy">二人にゆかりの数字</span>を狙おう！</p>
+            <HintButton hints={view.hints} compact />
+          </div>
+        ) : (
+          <p className="mb-2 text-center text-sm text-mute">
+            <span className="font-bold text-navy">二人にゆかりのありそうな数字</span>を狙って並べよう！
+          </p>
+        )}
         <BingoCard cells={cells} selected={selected} errors={errors} onCell={setSelected} className="mx-auto w-full max-w-[min(17.5rem,42dvh)]" />
       </div>
 

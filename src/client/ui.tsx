@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import QRCode from "qrcode";
 import type { Status } from "../shared/types";
 import { unlockAudio } from "./sound";
@@ -156,7 +157,9 @@ export function Modal({ open, onClose, title, children, footer, wide }: {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  // ぼかし効果などを持つ親の中に置くと、画面全体ではなく親の範囲に閉じ込められてしまう。
+  // どこから開いても画面全体を覆えるよう、body の直下に描く
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true">
       <div className="animate-fade absolute inset-0 bg-navy/45 backdrop-blur-sm" onClick={onClose} />
       <div className={cx(
@@ -170,7 +173,8 @@ export function Modal({ open, onClose, title, children, footer, wide }: {
         <div className="overflow-y-auto px-5 pb-4">{children}</div>
         {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-navy/15 px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

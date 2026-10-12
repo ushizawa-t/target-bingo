@@ -22,6 +22,11 @@ export interface Quiz {
   question: string;
   answer: number;
   episode: string;
+  /**
+   * カード作成中のヒントとして、問題文を参加者へ事前に公開するか。
+   * false のときだけ非公開（未設定は公開）。正解とエピソードは、どちらの場合も発表まで渡さない。
+   */
+  hint?: boolean;
 }
 
 export interface Team {
@@ -172,6 +177,8 @@ export interface GameView {
   stage: StageView | null;
   /** 直近の抽選で規定ライン数に到達したチーム */
   newWinners: string[];
+  /** カード作成のヒントとして公開するクイズの問題文（参加受付中のみ。正解は含まない） */
+  hints: string[];
   me?: { id: string; name: string; cells: Cell[]; confirmed: boolean };
   host?: {
     memories: Memory[];

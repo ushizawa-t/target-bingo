@@ -169,7 +169,7 @@ const CATEGORIES: { label: string; kind: Memory["kind"]; title: (g: GameView) =>
 ];
 
 type MemoryDraft = Omit<Memory, "id" | "month" | "day" | "number"> & { id?: string; month: string; day: string; number: string };
-type QuizDraft = { id?: string; question: string; answer: string; episode: string };
+type QuizDraft = { id?: string; question: string; answer: string; episode: string; hint: boolean };
 
 export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
   const host = view.host!;
@@ -264,8 +264,13 @@ export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
 
         <DestinyPanel view={view} act={act} />
 
-        <Panel title={`新郎新婦クイズ（${host.quizzes.length}問）`} action={<Button size="sm" onClick={() => setQuiz({ question: "", answer: "", episode: "" })}>＋ 追加</Button>}>
+        <Panel title={`新郎新婦クイズ（${host.quizzes.length}問）`} action={<Button size="sm" onClick={() => setQuiz({ question: "", answer: "", episode: "", hint: true })}>＋ 追加</Button>}>
           {host.quizzes.length === 0 && <p className="py-4 text-center text-sm text-mute">正解が数字になるクイズを登録します</p>}
+          {host.quizzes.length > 0 && (
+            <p className="mb-3 text-xs leading-relaxed text-mute">
+              「ヒントとして公開」のクイズは、参加者がカードを作る画面に問題文が表示されます。正解とエピソードは、発表するまで参加者には見えません。
+            </p>
+          )}
           <ul className="space-y-2">
             {host.quizzes.map((q) => (
               <li key={q.id} className="flex items-start gap-3 rounded-2xl bg-navy/5 p-3">
@@ -273,10 +278,14 @@ export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
                 <div className="min-w-0 flex-1">
                   <p className="font-bold">Q. {q.question}</p>
                   {q.episode && <p className="mt-1 text-sm text-navy/85">{q.episode}</p>}
-                  {host.usedQuizIds.includes(q.id) && <Badge className="mt-1">出題済み</Badge>}
+                  <p className="mt-1.5 flex flex-wrap gap-1.5">
+                    {q.hint !== false ? <Badge tone="gold">💡 ヒントとして公開</Badge> : <Badge>当日まで非公開</Badge>}
+                    {!inRange(view, q.answer) && <Badge tone="rose">正解が範囲外</Badge>}
+                    {host.usedQuizIds.includes(q.id) && <Badge>出題済み</Badge>}
+                  </p>
                 </div>
                 <div className="flex shrink-0 flex-col gap-1">
-                  <Button size="sm" variant="soft" onClick={() => setQuiz({ ...q, answer: String(q.answer) })}>編集</Button>
+                  <Button size="sm" variant="soft" onClick={() => setQuiz({ ...q, answer: String(q.answer), hint: q.hint !== false })}>編集</Button>
                   <Button size="sm" variant="ghost" onClick={() => removeItem("quiz:delete", q.id, q.question)}>削除</Button>
                 </div>
               </li>
@@ -346,6 +355,12 @@ export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
             <Field label="エピソード（正解発表のあとに表示）">
               <textarea className="field min-h-20" value={quiz.episode} maxLength={300} onChange={(e) => setQuiz({ ...quiz, episode: e.target.value })} />
             </Field>
+            <Toggle
+              checked={quiz.hint}
+              onChange={(hint) => setQuiz({ ...quiz, hint })}
+              label="カード作成中のヒントとして公開する"
+              hint="オンにすると、参加者がカードを作る画面に問題文が表示されます。正解は発表まで伏せられます"
+            />
           </div>
         )}
       </Modal>

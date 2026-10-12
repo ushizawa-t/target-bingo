@@ -319,6 +319,32 @@ describe("勝敗判定", () => {
   });
 });
 
+describe("クイズのヒント", () => {
+  it("参加受付中は、公開にしたクイズの問題文だけを参加者に渡す（正解は渡さない）", () => {
+    let g = createGame({}, "TEST1");
+    g = host(g, { type: "quiz:save", quiz: { question: "遅刻は何分？", answer: 15, episode: "正解は十五分でした" } });
+    g = host(g, { type: "quiz:save", quiz: { question: "当日までのお楽しみ", answer: 33, episode: "", hint: false } });
+    expect(g.quizzes.map((q) => q.hint)).toEqual([true, false]);
+    const view = buildView(g, GUEST);
+    expect(view.hints).toEqual(["遅刻は何分？"]);
+    const json = JSON.stringify(view);
+    expect(json).not.toContain("当日までのお楽しみ");
+    expect(json).not.toContain("正解は十五分でした");
+    expect(json).not.toContain("15");
+    // 公開の切り替えは編集で変えられる
+    g = host(g, { type: "quiz:save", quiz: { ...g.quizzes[1], hint: true } });
+    expect(buildView(g, GUEST).hints).toHaveLength(2);
+  });
+
+  it("公開の設定がない保存済みクイズは公開として扱い、範囲外の正解と開始後は出さない", () => {
+    let { game } = started();
+    game = host(game, { type: "reset" });
+    game.quizzes.push({ id: "old", question: "昔のクイズ", answer: 20, episode: "" }, { id: "out", question: "範囲外", answer: 80, episode: "" });
+    expect(buildView(game, GUEST).hints).toEqual(["昔のクイズ"]);
+    expect(buildView(host(game, { type: "start" }), GUEST).hints).toEqual([]);
+  });
+});
+
 describe("取消と復帰", () => {
   it("演出中の取消は演出を中止するだけで、その前の抽選は残る", () => {
     let { game } = started();

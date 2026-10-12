@@ -7,6 +7,7 @@ import { unlockAudio } from "../sound";
 import { attempt, Badge, Button, ConnectionDot, cx, FullMessage, Logo, Panel, PrefButtons, Segmented, StatusBadge } from "../ui";
 import { ROLL_MS, useGame, type Act, type Credential } from "../useGame";
 import { CardBuilder } from "./CardBuilder";
+import { HintButton } from "./Hints";
 
 /** 参加チーム画面（QRコードの行き先） */
 export function PlayApp({ code }: { code: string }) {
@@ -141,7 +142,11 @@ function Waiting({ view, act }: { view: GameView; act: Act }) {
       <p className="mt-4 text-sm text-mute">
         準備ができたチーム <span className="text-lg font-black text-navy">{ready}</span> / {view.teams.length}
       </p>
-      <Button variant="soft" className="mt-4" onClick={() => attempt(act("card:edit"))}>カードを編集し直す</Button>
+      <div className="mt-4 flex flex-col items-center gap-3">
+        {/* 確定後もヒントを見返して、必要なら編集に戻れる */}
+        <HintButton hints={view.hints} />
+        <Button variant="soft" onClick={() => attempt(act("card:edit"))}>カードを編集し直す</Button>
+      </div>
     </div>
   );
 }
