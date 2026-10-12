@@ -174,8 +174,17 @@ export class GameRoom extends DurableObject<Env> {
       if (team) attachment = { role: "team", teamId: team.id };
     }
     server.serializeAttachment(attachment);
-    // 接続（再接続）のたびに最新状態を送る
-    this.sendView(server, attachment);
+    // 復帰用リンクで入ってきた事前登録チームは、この時点で「参加済み」にする
+    const joining = attachment.role === "team" && !game.teams.find((t) => t.id === attachment.teamId)?.claimed;
+    if (joining) {
+      await this.serial(async () => {
+        if (this.game) await this.commit(applyAction(this.game, attachment, { type: "rejoin" }).game);
+      });
+      this.broadcast();
+    } else {
+      // 接続（再接続）のたびに最新状態を送る
+      this.sendView(server, attachment);
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -188,7 +197,7 @@ export class GameRoom extends DurableObject<Env> {
       return;
     }
     if (!msg || typeof msg.type !== "string") return;
-    const { id, ...action } = msg;
+    const { rid, ...action } = msg;
 
     await this.serial(async () => {
       await this.ensure();
@@ -203,10 +212,10 @@ export class GameRoom extends DurableObject<Env> {
         const draft = action.type === "card:save" && actor.role === "team" ? actor.teamId : null;
         this.broadcast(draft ? (a) => a.role === "host" || (a.role === "team" && a.teamId === draft) : undefined);
         // 最新の画面状態を届けてから応答を返す（応答を受けた時点で画面は更新済みになる）
-        this.send(ws, { t: "ack", id, result });
+        this.send(ws, { t: "ack", rid, result });
       } catch (e) {
         if (!(e instanceof GameError)) console.error(e);
-        this.send(ws, { t: "error", id, message: e instanceof GameError ? e.message : "サーバーでエラーが発生しました。" });
+        this.send(ws, { t: "error", rid, message: e instanceof GameError ? e.message : "サーバーでエラーが発生しました。" });
       }
     });
   }

@@ -64,124 +64,133 @@
   to { transform: translateY(0); opacity: 1; }
 }
 
-html {
-  background: var(--color-paper);
-  color-scheme: light;
-  -webkit-text-size-adjust: 100%;
-}
-body {
-  margin: 0;
-  min-height: 100dvh;
-  font-family: var(--font-sans);
-  font-weight: 500;
-  color: var(--color-navy);
-  /* クリーム地に、イエロー・ブルー・コーラルをうっすら重ねる */
-  background:
-    radial-gradient(46rem 30rem at 6% -8%, rgb(241 203 112 / 0.34), transparent 62%),
-    radial-gradient(44rem 30rem at 102% 4%, rgb(130 190 209 / 0.3), transparent 62%),
-    radial-gradient(52rem 34rem at 50% 118%, rgb(239 118 107 / 0.2), transparent 64%),
-    var(--color-paper);
-  background-attachment: fixed;
-  -webkit-tap-highlight-color: transparent;
-}
-button { cursor: pointer; font: inherit; color: inherit; }
-button:disabled { cursor: not-allowed; }
-input, textarea, select { font: inherit; }
-:focus-visible { outline: 2px solid var(--color-navy); outline-offset: 2px; }
-
-/* 白いカード */
-.card {
-  background: rgb(255 255 255 / 0.82);
-  border: 1px solid rgb(38 52 76 / 0.1);
-  box-shadow: 0 3px 0 rgb(38 52 76 / 0.06), 0 14px 34px rgb(38 52 76 / 0.08);
-}
-
-.field {
-  width: 100%;
-  border-radius: 0.9rem;
-  border: 1.5px solid rgb(38 52 76 / 0.2);
-  background: #fff;
-  color: var(--color-navy);
-  padding: 0.7rem 0.9rem;
-  /* iOS で入力時に画面が拡大しないよう 16px 以上にする */
-  font-size: 16px;
-}
-.field::placeholder { color: rgb(102 114 138 / 0.6); }
-.field:focus { outline: none; border-color: var(--color-sky-deep); box-shadow: 0 0 0 3px rgb(130 190 209 / 0.4); }
-
-/* 見出し用: ネイビーの文字に、イエローの影をずらして重ねる */
-.text-pop {
-  color: var(--color-navy);
-  text-shadow: 0.055em 0.055em 0 var(--color-sun);
+/*
+ * 要素そのものへの指定は base レイヤーに、部品のクラスは components レイヤーに置く。
+ * レイヤーの外に書くと Tailwind のユーティリティ（text-white など）より常に優先されてしまい、
+ * ボタンごとの文字色の指定が効かなくなる。
+ */
+@layer base {
+  html {
+    background: var(--color-paper);
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    font-family: var(--font-sans);
+    font-weight: 500;
+    color: var(--color-navy);
+    /* クリーム地に、イエロー・ブルー・コーラルをうっすら重ねる */
+    background:
+      radial-gradient(46rem 30rem at 6% -8%, rgb(241 203 112 / 0.34), transparent 62%),
+      radial-gradient(44rem 30rem at 102% 4%, rgb(130 190 209 / 0.3), transparent 62%),
+      radial-gradient(52rem 34rem at 50% 118%, rgb(239 118 107 / 0.2), transparent 64%),
+      var(--color-paper);
+    background-attachment: fixed;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button { cursor: pointer; font: inherit; color: inherit; }
+  button:disabled { cursor: not-allowed; }
+  input, textarea, select { font: inherit; }
+  :focus-visible { outline: 2px solid var(--color-navy); outline-offset: 2px; }
 }
 
-/* ビンゴカードのマス */
-.cell {
-  position: relative;
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1;
-  border-radius: 22%;
-  font-weight: 900;
-  line-height: 1;
-  color: var(--color-navy);
-  background: #fff;
-  box-shadow: inset 0 0 0 1.5px rgb(38 52 76 / 0.14), 0 3px 0 rgb(38 52 76 / 0.12);
-  user-select: none;
-  transition: transform 0.15s, box-shadow 0.15s;
-}
-.cell-empty {
-  background: rgb(38 52 76 / 0.04);
-  color: rgb(38 52 76 / 0.35);
-  box-shadow: inset 0 0 0 2px rgb(38 52 76 / 0.14);
-  border: none;
-}
-.cell-open {
-  color: #fff;
-  background: var(--color-coral);
-  box-shadow: 0 3px 0 var(--color-coral-deep);
-}
-.cell-line {
-  color: var(--color-navy);
-  background: var(--color-sun);
-  box-shadow: 0 3px 0 var(--color-sun-deep);
-}
-.cell-selected {
-  transform: scale(1.06);
-  box-shadow: 0 0 0 3px var(--color-navy), 0 6px 14px rgb(38 52 76 / 0.25);
-  z-index: 1;
-}
+@layer components {
+  /* 白いカード */
+  .card {
+    background: rgb(255 255 255 / 0.82);
+    border: 1px solid rgb(38 52 76 / 0.1);
+    box-shadow: 0 3px 0 rgb(38 52 76 / 0.06), 0 14px 34px rgb(38 52 76 / 0.08);
+  }
 
-/* 数字ボール */
-.ball {
-  display: inline-grid;
-  place-items: center;
-  aspect-ratio: 1;
-  border-radius: 9999px;
-  font-weight: 900;
-  line-height: 1;
-  color: var(--color-navy);
-  background: var(--color-sun);
-  box-shadow: inset 0 -0.12em 0 var(--color-sun-deep);
-}
-.ball-rose {
-  color: #fff;
-  background: var(--color-coral);
-  box-shadow: inset 0 -0.12em 0 var(--color-coral-deep);
-}
-.ball-dim {
-  color: rgb(38 52 76 / 0.5);
-  background: rgb(38 52 76 / 0.07);
-  box-shadow: inset 0 0 0 2px rgb(38 52 76 / 0.14);
-}
-.ball-hidden {
-  color: var(--color-navy);
-  background: rgb(130 190 209 / 0.3);
-  box-shadow: inset 0 0 0 2px var(--color-sky-deep);
-}
+  .field {
+    width: 100%;
+    border-radius: 0.9rem;
+    border: 1.5px solid rgb(38 52 76 / 0.2);
+    background: #fff;
+    color: var(--color-navy);
+    padding: 0.7rem 0.9rem;
+    /* iOS で入力時に画面が拡大しないよう 16px 以上にする */
+    font-size: 16px;
+  }
+  .field::placeholder { color: rgb(102 114 138 / 0.6); }
+  .field:focus { outline: none; border-color: var(--color-sky-deep); box-shadow: 0 0 0 3px rgb(130 190 209 / 0.4); }
 
-.no-scrollbar::-webkit-scrollbar { display: none; }
-.no-scrollbar { scrollbar-width: none; }
+  /* 見出し用: ネイビーの文字に、イエローの影をずらして重ねる */
+  .text-pop {
+    color: var(--color-navy);
+    text-shadow: 0.055em 0.055em 0 var(--color-sun);
+  }
+
+  /* ビンゴカードのマス */
+  .cell {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border-radius: 22%;
+    font-weight: 900;
+    line-height: 1;
+    color: var(--color-navy);
+    background: #fff;
+    box-shadow: inset 0 0 0 1.5px rgb(38 52 76 / 0.14), 0 3px 0 rgb(38 52 76 / 0.12);
+    user-select: none;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .cell-empty {
+    background: rgb(38 52 76 / 0.04);
+    color: rgb(38 52 76 / 0.35);
+    box-shadow: inset 0 0 0 2px rgb(38 52 76 / 0.14);
+    border: none;
+  }
+  .cell-open {
+    color: #fff;
+    background: var(--color-coral);
+    box-shadow: 0 3px 0 var(--color-coral-deep);
+  }
+  .cell-line {
+    color: var(--color-navy);
+    background: var(--color-sun);
+    box-shadow: 0 3px 0 var(--color-sun-deep);
+  }
+  .cell-selected {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 3px var(--color-navy), 0 6px 14px rgb(38 52 76 / 0.25);
+    z-index: 1;
+  }
+
+  /* 数字ボール */
+  .ball {
+    display: inline-grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border-radius: 9999px;
+    font-weight: 900;
+    line-height: 1;
+    color: var(--color-navy);
+    background: var(--color-sun);
+    box-shadow: inset 0 -0.12em 0 var(--color-sun-deep);
+  }
+  .ball-rose {
+    color: #fff;
+    background: var(--color-coral);
+    box-shadow: inset 0 -0.12em 0 var(--color-coral-deep);
+  }
+  .ball-dim {
+    color: rgb(38 52 76 / 0.5);
+    background: rgb(38 52 76 / 0.07);
+    box-shadow: inset 0 0 0 2px rgb(38 52 76 / 0.14);
+  }
+  .ball-hidden {
+    color: var(--color-navy);
+    background: rgb(130 190 209 / 0.3);
+    box-shadow: inset 0 0 0 2px var(--color-sky-deep);
+  }
+
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { scrollbar-width: none; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

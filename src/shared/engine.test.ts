@@ -150,6 +150,22 @@ describe("二人にまつわる数字", () => {
   });
 });
 
+describe("登録データの削除", () => {
+  it("日付・数字とクイズを ID 指定で削除できる", () => {
+    let g = host(createGame({}, "TEST1"), { type: "sample" });
+    const [m1, m2] = g.memories;
+    g = host(g, { type: "memory:delete", id: m1.id });
+    expect(g.memories).toHaveLength(6);
+    expect(g.memories[0].id).toBe(m2.id);
+    const q = g.quizzes[0];
+    g = host(g, { type: "quiz:delete", id: q.id });
+    expect(g.quizzes.map((x) => x.id)).not.toContain(q.id);
+    expect(g.quizzes).toHaveLength(1);
+    // 存在しない ID は何も消さない
+    expect(host(g, { type: "memory:delete", id: "nope" }).memories).toHaveLength(6);
+  });
+});
+
 describe("特殊ルール", () => {
   const setup = () => {
     let { game, ids } = started();
@@ -300,6 +316,28 @@ describe("勝敗判定", () => {
     game = open(game, [5]);
     expect(game.status).toBe("won");
     expect(game.draws.filter((d) => d.cancelled)).toHaveLength(1);
+  });
+});
+
+describe("取消と復帰", () => {
+  it("演出中の取消は演出を中止するだけで、その前の抽選は残る", () => {
+    let { game } = started();
+    game = open(game, [40]);
+    game = host(game, { type: "stage:start", rule: "neighbors", base: 10 });
+    game = host(game, { type: "undo" });
+    expect(game.stage).toBeNull();
+    expect(drawnNumbers(game)).toEqual([40]);
+    // 演出がないときは、直前の抽選を取り消す
+    game = host(game, { type: "undo" });
+    expect(drawnNumbers(game)).toEqual([]);
+  });
+
+  it("復帰用リンクで接続した事前登録チームは参加済みになる", () => {
+    let g = host(createGame({}, "TEST1"), { type: "team:add", name: "事前登録" });
+    expect(g.teams[0].claimed).toBe(false);
+    g = act(g, { role: "team", teamId: g.teams[0].id }, { type: "rejoin" });
+    expect(g.teams[0].claimed).toBe(true);
+    expect(() => act(g, GUEST, { type: "rejoin" })).toThrow(GameError);
   });
 });
 

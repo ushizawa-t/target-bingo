@@ -43,6 +43,17 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
   }
 
   const undo = async () => {
+    // 演出中はまだ何も開いていないので、演出を中止するだけ（その前の抽選には触れない）
+    if (stage) {
+      const ok = await confirmDialog({
+        title: "演出を中止しますか？",
+        body: <>「{stage.title}」の演出を中止します。数字はまだ開いていないので、カードは変わりません。</>,
+        ok: "演出を中止する",
+        danger: true,
+      });
+      if (ok) void run("stage:cancel");
+      return;
+    }
     if (!last) return;
     const ok = await confirmDialog({
       title: "直前の操作を取り消しますか？",
@@ -66,7 +77,7 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
   const winners = view.teams.filter((t) => view.newWinners.includes(t.id));
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <div className="space-y-5">
         {/* 状態と進行ボタン */}
         <div className="flex flex-wrap items-center gap-2">
@@ -76,7 +87,7 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
           {playing && <Button size="sm" variant="soft" onClick={() => run("pause")} disabled={busy}>⏸ 一時停止</Button>}
           {view.status === "paused" && <Button size="sm" onClick={() => run("resume")} disabled={busy}>▶ 再開</Button>}
           {view.status === "finished" && <Button size="sm" onClick={() => run("reopen")} disabled={busy}>▶ ゲームを再開</Button>}
-          <Button size="sm" variant="soft" onClick={undo} disabled={busy || !last || view.status === "finished"}>↩ 直前の操作を取り消す</Button>
+          <Button size="sm" variant="soft" onClick={undo} disabled={busy || (!last && !stage) || view.status === "finished"}>↩ 直前の操作を取り消す</Button>
           {view.status !== "finished" && <Button size="sm" variant="soft" onClick={finish} disabled={busy}>🏁 終了</Button>}
         </div>
 
@@ -118,7 +129,7 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
         </Button>
 
         <Panel title="特殊ルール（スペシャルチャンス）">
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {SPECIAL_RULES.filter((r) => view.settings.rules[r]).map((r) => {
               const note = availability(view, r);
               return (
@@ -144,7 +155,7 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
       </div>
 
       <div className="space-y-5">
-        <Panel title={`チーム順位（${view.settings.winLines} ラインで勝利）`}><Standings view={view} /></Panel>
+        <Panel title={`チーム順位（${view.settings.winLines} ラインで勝利）`}><div className="max-h-[26rem] overflow-y-auto pr-1"><Standings view={view} /></div></Panel>
         <Panel title="抽選ボード"><NumberBoard view={view} /></Panel>
         <Panel title="抽選履歴"><div className="max-h-80 overflow-y-auto pr-1"><HistoryList view={view} showCancelled /></div></Panel>
       </div>

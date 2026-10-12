@@ -552,6 +552,12 @@ export function applyAction(prev: Game, actor: Actor, action: Action): { game: G
       t.confirmed = true;
       break;
     }
+    case "rejoin": {
+      // 復帰用リンクで接続してきたチームを「参加済み」にする
+      if (actor.role !== "team") return fail("チームとして参加してください。");
+      findTeam(actor.teamId).claimed = true;
+      break;
+    }
     case "card:edit": {
       if (actor.role !== "team") return fail("チームとして参加してください。");
       if (game.status !== "lobby") fail("ゲーム開始後はカードを変更できません。");
@@ -635,9 +641,13 @@ export function applyAction(prev: Game, actor: Actor, action: Action): { game: G
     case "undo": {
       need("playing", "paused", "won");
       checkSeq(game, action);
+      // 演出中は、まだ何も開いていない。演出を中止するだけで、その前の抽選には触れない
+      if (game.stage) {
+        game.stage = null;
+        break;
+      }
       const last = activeDraws(game).at(-1) ?? fail("取り消せる抽選がありません。");
       last.cancelled = true;
-      game.stage = null;
       // 取消後は履歴から勝敗を再計算する。直前の抽選で決まった勝利は無かったことになる
       if (game.status === "won") game.status = "playing";
       break;

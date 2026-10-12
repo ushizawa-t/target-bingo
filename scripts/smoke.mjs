@@ -34,9 +34,9 @@ function connect(params) {
         client.views++;
         resolve(client);
         onView?.();
-      } else if (pending.has(msg.id)) {
-        const { ok, ng } = pending.get(msg.id);
-        pending.delete(msg.id);
+      } else if (pending.has(msg.rid)) {
+        const { ok, ng } = pending.get(msg.rid);
+        pending.delete(msg.rid);
         msg.t === "ack" ? ok(msg.result ?? {}) : ng(new Error(msg.message));
       }
     };
@@ -47,9 +47,9 @@ function connect(params) {
   });
   client.act = (type, payload = {}) =>
     new Promise((ok, ng) => {
-      const id = String(++seq);
-      pending.set(id, { ok, ng });
-      ws.send(JSON.stringify({ id, type, ...payload }));
+      const rid = String(++seq);
+      pending.set(rid, { ok, ng });
+      ws.send(JSON.stringify({ ...payload, rid, type }));
     });
   /** 条件を満たすビューが届くまで待つ */
   client.until = (pred, ms = 3000) =>
@@ -100,6 +100,19 @@ check("司会者として接続できる", host.view?.role === "host");
 await host.act("sample");
 await host.act("settings", { winLines: 1, loveMax: 6 });
 check("サンプルの数字が登録される", host.view.host.memories.length === 7 && host.view.host.quizzes.length === 2);
+
+// 登録データの追加・削除（削除は対象を id で指定する）
+await host.act("memory:save", { memory: { kind: "number", category: "その他の数字", title: "消す数字", number: 70, episode: "" } });
+const extra = host.view.host.memories.find((m) => m.title === "消す数字");
+await host.act("memory:delete", { id: extra.id });
+check("日付・数字を削除できる", host.view.host.memories.length === 7 && !host.view.host.memories.some((m) => m.id === extra.id));
+await host.act("quiz:save", { quiz: { question: "消すクイズ", answer: 70, episode: "" } });
+const extraQuiz = host.view.host.quizzes.find((q) => q.question === "消すクイズ");
+await host.act("quiz:delete", { id: extraQuiz.id });
+check("クイズを削除できる", host.view.host.quizzes.length === 2);
+await host.act("team:add", { name: "消すチーム" });
+await host.act("team:remove", { teamId: host.view.teams.find((t) => t.name === "消すチーム").id });
+check("チームを削除できる", host.view.teams.length === 0);
 
 const g1 = await connect({ code }).ready;
 check("参加者は guest として接続される", g1.view.role === "guest" && !g1.view.host);

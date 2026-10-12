@@ -104,9 +104,9 @@ export function useGame(code: string, cred: Credential, options: { immediate?: b
         const msg = JSON.parse(e.data as string) as ServerMessage;
         if (msg.t === "view") return receive(msg.view);
         if (msg.t === "gone") return stop("not_found");
-        const p = msg.id ? pending.current.get(msg.id) : undefined;
-        if (!p || !msg.id) return;
-        pending.current.delete(msg.id);
+        const p = msg.rid ? pending.current.get(msg.rid) : undefined;
+        if (!p || !msg.rid) return;
+        pending.current.delete(msg.rid);
         clearTimeout(p.timer);
         if (msg.t === "ack") p.resolve(msg.result ?? {});
         else p.reject(new Error(msg.message));
@@ -155,13 +155,14 @@ export function useGame(code: string, cred: Credential, options: { immediate?: b
     return new Promise<Record<string, unknown>>((resolve, reject) => {
       const ws = wsRef.current;
       if (ws?.readyState !== WebSocket.OPEN) return reject(new Error("接続中です。少し待ってからもう一度お試しください。"));
-      const id = Math.random().toString(36).slice(2);
+      const rid = Math.random().toString(36).slice(2);
       const timer = setTimeout(() => {
-        pending.current.delete(id);
+        pending.current.delete(rid);
         reject(new Error("サーバーから応答がありません。通信状況をご確認ください。"));
       }, ACTION_TIMEOUT_MS);
-      pending.current.set(id, { resolve, reject, timer });
-      ws.send(JSON.stringify({ id, type, ...payload }));
+      pending.current.set(rid, { resolve, reject, timer });
+      // rid と type は最後に置き、操作の中身に同名の項目があっても上書きされないようにする
+      ws.send(JSON.stringify({ ...payload, rid, type }));
     });
   }, []);
 

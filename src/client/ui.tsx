@@ -259,9 +259,9 @@ export function Overlays() {
 /* ------------------------------ その他の小物 ------------------------------ */
 
 export function Logo({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
-  const cls = { sm: "text-xl", md: "text-4xl", lg: "text-6xl sm:text-7xl" }[size];
+  const cls = { sm: "text-xl", md: "text-4xl", lg: "text-5xl min-[380px]:text-6xl sm:text-7xl" }[size];
   return (
-    <span className={cx("font-display font-black italic tracking-tight", cls)}>
+    <span className={cx("shrink-0 font-display font-black whitespace-nowrap italic tracking-tight", cls)}>
       <span className="text-pop">Target</span> <span className="text-coral">Bingo</span>
     </span>
   );
@@ -269,9 +269,9 @@ export function Logo({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
 
 export function ConnectionDot({ connected }: { connected: boolean }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-mute" role="status">
+    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-mute" role="status">
       <span className={cx("size-2 rounded-full", connected ? "bg-sky-deep" : "animate-pulse bg-danger")} />
-      {connected ? "接続中" : "再接続中…"}
+      <span className={cx(connected && "max-[400px]:sr-only")}>{connected ? "接続中" : "再接続中…"}</span>
     </span>
   );
 }

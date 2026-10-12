@@ -187,17 +187,20 @@ export interface GameView {
 
 /* ------------------------------ 通信（WebSocket / REST） ------------------------------ */
 
-/** クライアント → サーバー。id は応答(ack / error)との対応付けに使う */
+/**
+ * クライアント → サーバー。rid は応答(ack / error)との対応付けに使う通信用の番号。
+ * 操作の中身には id（削除対象など）が入りうるので、衝突しない専用の名前にしている。
+ */
 export interface ClientMessage {
-  id: string;
+  rid: string;
   type: string;
   [key: string]: unknown;
 }
 
 export type ServerMessage =
   | { t: "view"; view: GameView }
-  | { t: "ack"; id: string; result?: Record<string, unknown> }
-  | { t: "error"; id?: string; message: string }
+  | { t: "ack"; rid: string; result?: Record<string, unknown> }
+  | { t: "error"; rid?: string; message: string }
   /** ゲームが削除された（以後は再接続しない） */
   | { t: "gone" };
 

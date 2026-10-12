@@ -99,18 +99,20 @@ function JoinForm({ view, act, onJoined }: { view: GameView; act: Act; onJoined:
         チームでビンゴカードを作りましょう！
       </p>
 
-      {preset ? (
-        <Panel title="あなたのチームを選んでください" className="mt-6 text-left">
+      {/* 司会者が登録済みのチームは、どちらの登録方法でも一覧から選んで参加できる */}
+      {(preset || open.length > 0) && (
+        <Panel title={preset ? "あなたのチームを選んでください" : "登録済みのチームから選ぶ"} className="mt-6 text-left">
           {open.length === 0 && <p className="py-4 text-center text-sm text-mute">選べるチームがありません。司会者にお声がけください。</p>}
           <div className="grid gap-2">
             {open.map((t) => (
-              <Button key={t.id} variant="soft" size="lg" className="justify-between" disabled={busy} onClick={() => join("claim", { teamId: t.id })}>
-                {t.name}<span aria-hidden>→</span>
+              <Button key={t.id} variant="soft" size="lg" className="justify-between text-left" disabled={busy} onClick={() => join("claim", { teamId: t.id })}>
+                <span className="min-w-0 break-words">{t.name}</span><span aria-hidden>→</span>
               </Button>
             ))}
           </div>
         </Panel>
-      ) : (
+      )}
+      {!preset && (
         <form
           className="card mt-6 rounded-3xl p-5 text-left"
           onSubmit={(e) => {
@@ -118,7 +120,7 @@ function JoinForm({ view, act, onJoined }: { view: GameView; act: Act; onJoined:
             if (name.trim()) void join("join", { name });
           }}
         >
-          <label htmlFor="team" className="text-sm font-bold text-navy">チーム名</label>
+          <label htmlFor="team" className="text-sm font-bold text-navy">{open.length > 0 ? "新しいチームを作る" : "チーム名"}</label>
           <input id="team" className="field mt-2" value={name} onChange={(e) => setName(e.target.value)} maxLength={20} placeholder="例: 高校バスケ部" autoComplete="off" />
           <Button type="submit" variant="rose" size="lg" className="mt-4 w-full" disabled={busy || !name.trim()}>このチームで参加する</Button>
           <p className="mt-3 text-xs leading-relaxed text-mute">カードは1チームにつき1枚。代表の方のスマホ1台で参加してください。</p>
@@ -207,7 +209,7 @@ function Board({ view }: { view: GameView }) {
         </div>
       </div>
 
-      {view.stage && <Panel className="animate-rise ring-1 ring-sun-deep/50"><EventShow stage={view.stage} /></Panel>}
+      {view.stage && <Panel className="animate-rise ring-2 ring-sun-deep"><EventShow stage={view.stage} focus /></Panel>}
 
       <BingoCard cells={me.cells} drawn={drawn} fresh={fresh} />
 
@@ -231,7 +233,7 @@ function Board({ view }: { view: GameView }) {
             {[...view.drawn].reverse().map((n) => <Ball key={n} n={n} tone={me.cells.includes(n) ? "rose" : "dim"} />)}
             {view.drawn.length === 0 && <span className="text-sm text-mute">まだ抽選されていません</span>}
           </div>
-          {view.drawn.length > 0 && <p className="mb-3 text-xs text-mute">ピンク＝あなたのカードにある数字</p>}
+          {view.drawn.length > 0 && <p className="mb-3 text-xs text-mute">色つき＝あなたのカードにある数字</p>}
           <HistoryList view={view} />
         </Panel>
       )}

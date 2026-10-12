@@ -24,7 +24,7 @@ export function Ball({ n, tone = "gold", className, animate }: {
 
 const ITEM_STATUS: Record<DrawItem["status"], string | null> = { new: null, already: "抽選済み", out: "範囲外" };
 
-function NoteList({ notes, big }: { notes: Note[]; big?: boolean }) {
+function NoteList({ notes, big, clamp }: { notes: Note[]; big?: boolean; clamp?: boolean }) {
   if (notes.length === 0) return null;
   return (
     <ul className={cx("space-y-1.5", big ? "text-[0.5em]" : "text-sm")}>
@@ -32,7 +32,7 @@ function NoteList({ notes, big }: { notes: Note[]; big?: boolean }) {
         <li key={i} className="leading-snug">
           <span className="font-bold text-navy">{note.title}</span>
           {note.detail && <span className="ml-1.5 text-mute">{note.detail}</span>}
-          {note.episode && <p className="text-navy/90">{note.episode}</p>}
+          {note.episode && <p className={cx("text-navy/90", clamp && "line-clamp-4")}>{note.episode}</p>}
         </li>
       ))}
     </ul>
@@ -70,15 +70,34 @@ const RuleTitle = ({ type, title, big }: { type: RuleType; title?: string; big?:
   </p>
 );
 
+/** 同じエピソード（例: 誕生日の「月」と「日」）は1つにまとめ、対象の数字を並べて示す */
+function groupNotes(items: DrawItem[]): Note[] {
+  const groups = new Map<string, { numbers: number[]; note: Note }>();
+  for (const it of items) {
+    for (const note of it.notes) {
+      const key = [note.title, note.detail, note.episode].join("\u0000");
+      const group = groups.get(key) ?? { numbers: [], note };
+      group.numbers.push(it.number);
+      groups.set(key, group);
+    }
+  }
+  return [...groups.values()].map(({ numbers, note }) => ({ ...note, title: `${numbers.join("・")}｜${note.title}` }));
+}
+
 /**
  * 演出中の特殊ルール、または確定した抽選イベントの表示。
  * big は会場スクリーン用（親要素の font-size に比例して全体が大きくなる）。
+ * focus は表示量を絞る: 演出中は「いま発表した数字」のエピソードだけ、
+ * 複数の数字を開けた後は数字だけを見せる（スクリーンや、カードの上に出す欄で使う）。
  */
-export function EventShow({ event, stage, big, className }: { event?: DrawEvent; stage?: StageView | null; big?: boolean; className?: string }) {
+export function EventShow({ event, stage, big, focus, className }: {
+  event?: DrawEvent; stage?: StageView | null; big?: boolean; focus?: boolean; className?: string;
+}) {
   const src = stage ?? event;
   if (!src) return null;
   const type: RuleType = stage ? stage.rule : (event as DrawEvent).type;
-  const notes = src.items.flatMap((it) => it.notes.map((n) => ({ ...n, title: `${it.number}｜${n.title}` })));
+  const noted = !focus ? src.items : stage ? src.items.slice(-1) : src.items.length === 1 ? src.items : [];
+  const notes = groupNotes(noted);
   return (
     <div className={cx("flex flex-col items-center gap-[0.45em] text-center", className)}>
       <RuleTitle type={type} title={src.title} big={big} />
@@ -90,7 +109,8 @@ export function EventShow({ event, stage, big, className }: { event?: DrawEvent;
       )}
       <ItemRow items={src.items} total={stage?.total} big={big} />
       {src.message && <p className={cx("max-w-[34em] leading-relaxed text-navy/90", big ? "text-[0.45em]" : "text-sm")}>{src.message}</p>}
-      <div className="max-w-[40em] text-left"><NoteList notes={notes} big={big} /></div>
+      {/* スマホの絞り込み表示では、長いエピソードがカードを画面の外へ押し出さないよう数行に収める */}
+      <div className="max-w-[40em] text-left"><NoteList notes={notes} big={big} clamp={focus && !big} /></div>
       {stage && stage.step < stage.total && (
         <p className={cx("animate-pulse font-bold text-mute", big ? "text-[0.36em]" : "text-xs")}>
           {stage.step === 0 ? "まもなく発表…" : `あと ${stage.total - stage.step} 個…`}
@@ -172,13 +192,13 @@ export function MiniMask({ mask, className }: { mask: boolean[] | null; classNam
 /* ------------------------------ 抽選ボード・履歴 ------------------------------ */
 
 /** すべての数字の一覧。抽選済みは塗りつぶし、直前に出た数字は金色で示す */
-export function NumberBoard({ view, className }: { view: GameView; className?: string }) {
+export function NumberBoard({ view, className, columns = 10 }: { view: GameView; className?: string; columns?: number }) {
   const drawn = new Set(view.drawn);
   const latest = new Set(view.draws.filter((d) => !d.cancelled).at(-1)?.opened ?? []);
   const numbers = Array.from({ length: view.settings.max - view.settings.min + 1 }, (_, i) => view.settings.min + i);
   return (
     <div className={cx("@container", className)}>
-      <div className="grid grid-cols-10 gap-[1.2cqw]">
+      <div className="grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: `${12 / columns}cqw`, fontSize: `${36 / columns}cqw` }}>
         {numbers.map((n) => {
           const on = drawn.has(n);
           return (
@@ -186,7 +206,7 @@ export function NumberBoard({ view, className }: { view: GameView; className?: s
               key={n}
               aria-label={`${n}${on ? " 抽選済み" : ""}`}
               className={cx(
-                "grid aspect-square place-items-center rounded-full text-[3.6cqw] tabular-nums transition",
+                "grid aspect-square place-items-center rounded-full tabular-nums transition",
                 latest.has(n) ? "bg-sun font-black text-navy ring-2 ring-navy"
                   : on ? "bg-coral font-black text-white"
                   : "bg-navy/5 font-medium text-navy/35",
@@ -225,7 +245,7 @@ export function HistoryList({ view, showCancelled }: { view: GameView; showCance
 
 /* ------------------------------ 順位表 ------------------------------ */
 
-const MEDALS = ["🥇", "🥈", "🥉"];
+export const MEDALS = ["🥇", "🥈", "🥉"];
 
 export function Standings({ view, meId, big, limit }: { view: GameView; meId?: string; big?: boolean; limit?: number }) {
   const teams = sortStandings(view.teams);
@@ -246,9 +266,9 @@ export function Standings({ view, meId, big, limit }: { view: GameView; meId?: s
             {t.rank ? (MEDALS[t.rank - 1] ?? `${t.rank}位`) : <span className="text-[0.75em] text-mute">—</span>}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate font-bold">
-              {t.name}
-              {t.id === meId && <span className="ml-1.5 text-[0.75em] text-coral-ink">（あなた）</span>}
+            <span className="flex items-baseline font-bold">
+              <span className="min-w-0 truncate">{t.name}</span>
+              {t.id === meId && <span className="ml-1 shrink-0 text-[0.75em] text-coral-ink">（あなた）</span>}
             </span>
             <span className="flex flex-wrap items-center gap-[0.4em] text-[0.78em] text-mute">
               {t.rank ? <span className="font-bold text-navy">{t.rank}位 ビンゴ達成</span> : t.reach > 0 && <span className="font-bold text-coral-ink">リーチ {t.reach}</span>}

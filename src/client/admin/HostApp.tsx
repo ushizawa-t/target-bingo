@@ -138,7 +138,7 @@ function LobbyTab({ view, act }: { view: GameView; act: Act }) {
   };
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
       <Panel title="参加用QRコード">
         <div className="text-center">
           <QR text={url} className="mx-auto w-full max-w-64" />
@@ -270,7 +270,7 @@ function ResultTab({ view, act }: { view: GameView; act: Act }) {
   };
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
       <div className="space-y-5">
         <Panel className="text-center">
           {winners.length > 0 ? (

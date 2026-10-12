@@ -27,7 +27,12 @@ export function SettingsTab({ view, act }: { view: GameView; act: Act }) {
     className: "field",
     value: text[key],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setText({ ...text, [key]: e.target.value }),
-    onBlur: () => text[key] !== view[key] && save({ [key]: text[key] }),
+    onBlur: () => {
+      const value = text[key].trim();
+      // 空欄では保存しない。入力欄を現在の値に戻して、表示と実際のずれをなくす
+      if (!value) setText({ ...text, [key]: view[key] });
+      else if (value !== view[key]) void save({ [key]: value });
+    },
   });
 
   const changeRange = async (max: number) => {
@@ -63,7 +68,7 @@ export function SettingsTab({ view, act }: { view: GameView; act: Act }) {
   };
 
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       <Panel title="基本情報">
         <div className="space-y-3">
           <Field label="タイトル"><input {...bind("title")} maxLength={40} /></Field>
@@ -192,7 +197,7 @@ export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
   };
 
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       {empty && (
         <div className="lg:col-span-2">
           <Panel>
@@ -356,8 +361,9 @@ export function DestinyPanel({ view, act }: { view: GameView; act: Act }) {
   const pad = (list: number[]) => [0, 1, 2].map((i) => (list[i] != null ? String(list[i]) : ""));
   const [groom, setGroom] = useState(() => pad(saved.groom));
   const [bride, setBride] = useState(() => pad(saved.bride));
-  const dirty = pad(saved.groom).join() !== groom.join() || pad(saved.bride).join() !== bride.join();
-  const numbers = (list: string[]) => list.filter((v) => v.trim() !== "").map(Number);
+  const numbers = (list: string[]) => [...new Set(list.filter((v) => v.trim() !== "").map(Number))];
+  // 入力欄の位置ではなく、数字の中身が保存済みと違うときだけ「未保存」とみなす
+  const dirty = numbers(groom).join() !== saved.groom.join() || numbers(bride).join() !== saved.bride.join();
 
   const save = async () => {
     if (await attempt(act("destiny:set", { groom: numbers(groom), bride: numbers(bride) }))) toast("運命の数字を保存しました");

@@ -116,7 +116,7 @@ export function CardBuilder({ view, act }: { view: GameView; act: Act }) {
             ? <>選択中のマスに入れる数字をタップ{cells[selected] != null && <span className="text-navy">（いま {cells[selected]}）</span>}</>
             : "変更したいマスをタップ"}
         </p>
-        <Button size="sm" variant="ghost" onClick={clearSelected} disabled={selected == null || cells[selected] == null}>このマスを消す</Button>
+        <Button size="sm" variant="ghost" className="shrink-0 whitespace-nowrap" onClick={clearSelected} disabled={selected == null || cells[selected] == null}>このマスを消す</Button>
       </div>
 
       <div className="mt-2 grid grid-cols-8 gap-1.5" role="group" aria-label={`数字を選ぶ（${min}〜${max}）`}>
@@ -145,10 +145,10 @@ export function CardBuilder({ view, act }: { view: GameView; act: Act }) {
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-navy/15 bg-paper/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md">
         <div className="mx-auto flex max-w-md items-center gap-2">
-          <Button variant="soft" onClick={fillRandom} disabled={filled === 24}>🎲 おまかせ</Button>
+          <Button variant="soft" className="shrink-0 whitespace-nowrap max-[360px]:px-3" onClick={fillRandom} disabled={filled === 24}>🎲 おまかせ</Button>
           <Button variant="ghost" onClick={clearAll} disabled={filled === 0} aria-label="カードを空にする">🗑</Button>
-          <Button variant="rose" className="flex-1" onClick={confirm} disabled={!complete || busy}>
-            {complete ? "カードを確定する" : `あと ${24 - filled} マス`}
+          <Button variant="rose" className="flex-1 whitespace-nowrap max-[360px]:px-2" onClick={confirm} disabled={!complete || busy}>
+            {complete ? <><span className="max-[360px]:hidden">カードを</span>確定する</> : `あと ${24 - filled} マス`}
           </Button>
         </div>
       </div>
