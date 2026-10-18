@@ -3,7 +3,7 @@ import {
   applyAction, buildView, cellErrors, completedLines, computeStandings, createGame, drawnNumbers,
   GameError, loveCandidates, memoryNumbers, reachCount, spurtPool, type Action,
 } from "./engine";
-import { drawLockRemaining, FOUL_LOCK_MS, lockDuration, revealDuration } from "./timing";
+import { drawLockRemaining, lockDuration, revealDuration } from "./timing";
 import type { Actor, Cell, Game } from "./types";
 
 const HOST: Actor = { role: "host" };
@@ -397,26 +397,20 @@ describe("スタンプ方式", () => {
   };
   const stamp = (g: Game, teamId: string, n: number) => act(g, { role: "team", teamId }, { type: "stamp", number: n });
 
-  it("出ていない数字を押すと「おてつき」になり、しばらく押せない", () => {
-    vi.useFakeTimers();
-    try {
-      let { game, ids } = stampGame();
-      game = open(game, [1, 2]);
-      const r = applyAction(game, { role: "team", teamId: ids[0] }, { type: "stamp", number: 3 });
-      expect(r.result).toMatchObject({ foul: true, fouls: 1 });
-      game = r.game;
-      expect(game.teams[0].stamps).toHaveLength(0);
-      expect(buildView(game, GUEST).teams[0].fouls).toBe(1);
-      // おてつきの直後は、出ている数字でも押せない
-      vi.advanceTimersByTime(FOUL_LOCK_MS - 100);
-      expect(() => stamp(game, ids[0], 1)).toThrow(/おてつき中/);
-      vi.advanceTimersByTime(200);
-      game = stamp(game, ids[0], 1);
-      expect(game.teams[0].stamps).toHaveLength(1);
-      expect(host(game, { type: "reset" }).teams[0].fouls).toEqual([]);
-    } finally {
-      vi.useRealTimers();
-    }
+  it("出ていない数字を押すと「おてつき」として数え、すぐに続けて押せる", () => {
+    let { game, ids } = stampGame();
+    game = open(game, [1, 2]);
+    const r = applyAction(game, { role: "team", teamId: ids[0] }, { type: "stamp", number: 3 });
+    expect(r.result).toMatchObject({ foul: true, fouls: 1 });
+    game = r.game;
+    expect(game.teams[0].stamps).toHaveLength(0);
+    expect(buildView(game, GUEST).teams[0].fouls).toBe(1);
+    // 待ち時間はなく、直後でも押せる
+    game = stamp(game, ids[0], 1);
+    expect(game.teams[0].stamps).toHaveLength(1);
+    game = applyAction(game, { role: "team", teamId: ids[0] }, { type: "stamp", number: 4 }).game;
+    expect(buildView(game, GUEST).teams[0].fouls).toBe(2);
+    expect(host(game, { type: "reset" }).teams[0].fouls).toEqual([]);
   });
 
   it("同じ回にビンゴしたら、ビンゴした時点のおてつきが少ないほうが上位。同じなら同着", () => {
@@ -426,7 +420,7 @@ describe("スタンプ方式", () => {
       game = open(game, [1, 2, 3, 4, 5]);
       // team1 は 1回おてつきしてからビンゴ
       game = applyAction(game, { role: "team", teamId: ids[0] }, { type: "stamp", number: 6 }).game;
-      vi.advanceTimersByTime(FOUL_LOCK_MS + 10);
+      vi.advanceTimersByTime(10);
       for (const n of [1, 2, 3, 4, 5]) game = stamp(game, ids[0], n);
       expect(buildView(game, GUEST).teams[0].rank).toBe(1);
       // 同じ回に、おてつきなしでビンゴした team2 が上位になる

@@ -5,7 +5,6 @@ import { BingoCard, Ball, EventShow, HistoryList, NumberBoard, RevealOverlay, St
 import { teamToken } from "../prefs";
 import { unlockAudio } from "../sound";
 import { attempt, Badge, Button, ConnectionDot, cx, FullMessage, Logo, Panel, PrefButtons, Segmented, StatusBadge } from "../ui";
-import { FOUL_LOCK_MS } from "../../shared/timing";
 import { ROLL_MS, useGame, type Act, type Credential } from "../useGame";
 import { CardBuilder } from "./CardBuilder";
 import { HintButton } from "./Hints";
@@ -194,31 +193,20 @@ function Board({ view, act }: { view: GameView; act: Act }) {
   const missed = useMemo(() => new Set(me.missed ?? []), [me.missed]);
   const canStamp = stampMode && (view.status === "playing" || view.status === "won");
 
-  // おてつきのあと、スタンプを押せない時間（サーバーでも同じ時間だけ止めている）
-  const [lockUntil, setLockUntil] = useState(0);
-  const [, setTick] = useState(0);
+  // おてつきの案内は、少し経ったら元の案内に戻す
   useEffect(() => {
-    if (lockUntil <= Date.now()) return;
-    const timer = setInterval(() => {
-      setTick((x) => x + 1);
-      if (Date.now() >= lockUntil) {
-        clearInterval(timer);
-        setMiss(null);
-      }
-    }, 250);
-    return () => clearInterval(timer);
-  }, [lockUntil]);
-  const lockLeft = Math.max(0, lockUntil - Date.now());
+    if (!miss) return;
+    const timer = setTimeout(() => setMiss(null), 2500);
+    return () => clearTimeout(timer);
+  }, [miss]);
 
   const tapCell = async (index: number) => {
     const n = me.cells[index];
     if (n == null || stamped.has(n)) return;
     if (view.status === "paused") return setMiss("一時停止中です。再開までお待ちください");
-    if (lockLeft > 0) return setMiss(`おてつき中… あと ${Math.ceil(lockLeft / 1000)} 秒`);
     if (!drawn.has(n)) {
-      // まだ出ていない数字を押したら「おてつき」。サーバーで回数を数え、しばらく押せなくなる
+      // まだ出ていない数字を押したら「おてつき」。サーバーで回数を数え、順位表に出る
       setShake(index);
-      setLockUntil(Date.now() + FOUL_LOCK_MS);
       setMiss(`おてつき！ ${n} はまだ出ていません`);
       play.miss();
       navigator.vibrate?.([60, 40, 60]);
@@ -291,7 +279,9 @@ function Board({ view, act }: { view: GameView; act: Act }) {
       )}
       <BingoCard cells={me.cells} drawn={opened} fresh={fresh} missed={missed} shake={shake} onCell={canStamp ? tapCell : undefined} />
 
-      {!view.stage && last && (
+      {/* スタンプ方式では、出た数字は発表の演出と会場スクリーンでだけ見せる（聞き逃したら、スクリーンを見に行く）。
+          終了後の答え合わせでは表示する */}
+      {!view.stage && last && showLists && (
         <Panel key={last.seq} className="animate-rise">
           <p className="mb-2 text-center text-xs font-bold tracking-widest text-mute">いま出た数字</p>
           <div className="text-2xl"><EventShow event={last} /></div>
@@ -307,7 +297,7 @@ function Board({ view, act }: { view: GameView; act: Act }) {
           />
         </div>
       ) : (
-        <p className="text-center text-xs text-mute">📺 出た数字の一覧は、会場のスクリーンで確認できます</p>
+        <p className="text-center text-xs text-mute">📺 出た数字は、会場のスクリーンで確認できます</p>
       )}
       {showLists && tab === "history" && (
         <Panel title={`出た数字（新しい順）`}>

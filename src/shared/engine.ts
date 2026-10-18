@@ -3,7 +3,6 @@
  * すべて純粋関数で、サーバー（確定処理）とブラウザ（表示用の再計算）の両方から使う。
  * カードの開放状態は「中央FREE + 取消されていない抽選履歴」から毎回再計算する。
  */
-import { FOUL_LOCK_MS } from "./timing";
 import type {
   Actor, Candidate, Cell, DrawEvent, DrawItem, Game, GameResult, GameView, Memory, Note, Quiz,
   RuleType, Settings, SpecialRule, Stage, StageView, Stamp, Team, TeamView,
@@ -633,13 +632,12 @@ export function applyAction(prev: Game, actor: Actor, action: Action): { game: G
       t.stamps ??= [];
       t.fouls ??= [];
       const now = Date.now();
-      const lockedFor = (t.fouls.at(-1) ?? 0) + FOUL_LOCK_MS - now;
-      if (lockedFor > 0) fail(`おてつき中です。あと ${Math.ceil(lockedFor / 1000)} 秒お待ちください。`);
       if (t.stamps.some((st) => st.n === n)) break;
       if (!drawnNumbers(game).includes(n)) {
-        // まだ出ていない数字を押したら「おてつき」。回数を数え、しばらくスタンプを押せなくする
+        // まだ出ていない数字を押したら「おてつき」。回数を数えて全員に見せ、同じ回にビンゴしたチームの順位に使う。
+        // 押せない時間は設けない（全部のマスを押す作戦は、おてつきの数が会場に知られることで抑える）
         t.fouls.push(now);
-        return { game, result: { foul: true, lockMs: FOUL_LOCK_MS, fouls: t.fouls.length } };
+        return { game, result: { foul: true, fouls: t.fouls.length } };
       }
       const before = latestWinners(game);
       t.stamps.push({ n, at: now, round: activeDraws(game).at(-1)?.seq ?? 0 });
