@@ -122,11 +122,16 @@ export function EventShow({ event, stage, big, focus, className }: {
 
 /* ------------------------------ ビンゴカード ------------------------------ */
 
-export function BingoCard({ cells, drawn, fresh, selected, errors, onCell, className }: {
+export function BingoCard({ cells, drawn, fresh, missed, shake, selected, errors, onCell, className }: {
   cells: Cell[];
+  /** 開いている数字（自動で開く方式は抽選済みの数字、スタンプ方式は押した数字） */
   drawn?: Set<number>;
-  /** 直前の抽選で開いた数字（スタンプ演出を付ける） */
+  /** 直前に開いた数字（スタンプ演出を付ける） */
   fresh?: Set<number>;
+  /** 当たっていたのに押していなかった数字（終了後の答え合わせ） */
+  missed?: Set<number>;
+  /** 揺らすマス（まだ出ていない数字を押したとき） */
+  shake?: number | null;
   selected?: number | null;
   errors?: (CellError | null)[];
   onCell?: (index: number) => void;
@@ -142,7 +147,8 @@ export function BingoCard({ cells, drawn, fresh, selected, errors, onCell, class
           const opened = drawn != null && isOpen(cells, i, open);
           const inLine = opened && lineCells.has(i);
           const isFresh = value != null && fresh?.has(value);
-          const label = free ? "FREE（開放済み）" : value == null ? "未入力" : `${value}${inLine ? " ライン完成" : opened ? " 開放済み" : ""}`;
+          const isMissed = !opened && value != null && missed?.has(value);
+          const label = free ? "FREE（開放済み）" : value == null ? "未入力" : `${value}${inLine ? " ライン完成" : opened ? " 開放済み" : isMissed ? " 見逃し" : ""}`;
           const body = free ? (
             <span className="flex flex-col items-center leading-none">
               <span className="text-[6cqw]" aria-hidden>♥</span>
@@ -157,6 +163,7 @@ export function BingoCard({ cells, drawn, fresh, selected, errors, onCell, class
                 </span>
               )}
               {errors?.[i] && <span className="absolute -top-1 -right-1 grid size-[5cqw] place-items-center rounded-full bg-danger text-[3cqw] text-white">!</span>}
+              {isMissed && <span className="absolute bottom-[6%] left-1/2 -translate-x-1/2 text-[2.6cqw] font-black whitespace-nowrap text-coral-ink">見逃し</span>}
             </>
           );
           const cls = cx(
@@ -165,6 +172,8 @@ export function BingoCard({ cells, drawn, fresh, selected, errors, onCell, class
             (opened || (free && drawn == null)) && "cell-open",
             inLine && "cell-line",
             isFresh && "animate-pop",
+            isMissed && "cell-missed",
+            shake === i && "animate-[shake_0.1s_linear_4]",
             selected === i && "cell-selected",
             errors?.[i] && "ring-2 ring-danger",
           );
@@ -272,6 +281,8 @@ export function Standings({ view, meId, big, limit }: { view: GameView; meId?: s
             </span>
             <span className="flex flex-wrap items-center gap-[0.4em] text-[0.78em] text-mute">
               {t.rank ? <span className="font-bold text-navy">{t.rank}位 ビンゴ達成</span> : t.reach > 0 && <span className="font-bold text-coral-ink">リーチ {t.reach}</span>}
+              {t.fouls > 0 && <span className="font-bold">おてつき {t.fouls}</span>}
+              {t.missed != null && t.missed > 0 && <span className="font-bold text-coral-ink">見逃し {t.missed}</span>}
             </span>
           </span>
           <MiniMask mask={t.mask} />
@@ -293,7 +304,10 @@ export function useSfx(scope: Scope) {
   const { sound } = usePrefs(scope);
   return useMemo(() => {
     const wrap = <A extends unknown[]>(fn: (...a: A) => void) => (...a: A) => void (sound && fn(...a));
-    return { roll: wrap(sfx.roll), reveal: wrap(sfx.reveal), step: wrap(sfx.step), open: wrap(sfx.open), win: wrap(sfx.win) };
+    return {
+      roll: wrap(sfx.roll), reveal: wrap(sfx.reveal), step: wrap(sfx.step), open: wrap(sfx.open), win: wrap(sfx.win),
+      stamp: wrap(sfx.stamp), miss: wrap(sfx.miss),
+    };
   }, [sound]);
 }
 
@@ -446,6 +460,9 @@ export function RevealOverlay({ reveal, view, scope, rollMs }: { reveal: Reveal 
           {rolling && <Orbit />}
           {!rolling && <Burst />}
         </div>
+        {!rolling && view.settings.markMode === "stamp" && (
+          <p className="animate-rise text-[0.3em] font-black tracking-wider text-paper">カードから探して、スタンプしよう！</p>
+        )}
         {!rolling && item.notes.length > 0 && (
           <div className="animate-rise mt-[0.3em] max-w-[18em] rounded-[0.6em] bg-paper px-[0.7em] py-[0.45em] text-left text-[0.56em] text-navy">
             <p className="mb-[0.2em] text-[0.5em] font-black text-coral-ink">💗 二人にゆかりの数字でした！</p>
@@ -528,7 +545,10 @@ export function WinnerOverlay({ view, meId, scope, onClose, children }: {
   }, [key]);
   if (winners.length === 0) return null;
   const mine = winners.some((t) => t.id === meId);
-  const rank = winners[0].rank ?? 1;
+  // 同じ回にビンゴしたチームは、おてつきの少ない順に順位が付く（同じなら同着）
+  const ordered = [...winners].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
+  const rank = ordered[0].rank ?? 1;
+  const sameRank = ordered.every((t) => t.rank === rank);
   return (
     <>
       {anim && <Confetti />}
@@ -536,12 +556,14 @@ export function WinnerOverlay({ view, meId, scope, onClose, children }: {
         <div className="text-[clamp(1.5rem,7vmin,5rem)]">
           <p className="animate-stamp text-pop font-display text-[2.1em] leading-none font-black italic">BINGO!</p>
           <p className="mt-[0.5em] text-[0.5em] font-bold text-mute">
-            {rank === 1 ? "優勝" : `${rank}位`}{winners.length > 1 && `（${winners.length}チーム同着）`}
+            {sameRank ? <>{rank === 1 ? "優勝" : `${rank}位`}{winners.length > 1 && `（${winners.length}チーム同着）`}</>
+              : "同じ回にビンゴ！ おてつきの少ない順"}
           </p>
           <ul className="mt-[0.3em] space-y-[0.15em]">
-            {winners.map((t) => (
+            {ordered.map((t) => (
               <li key={t.id} className="animate-pop text-[1em] font-black">
-                <span aria-hidden>🎉 </span>{t.name}
+                <span aria-hidden>{sameRank ? "🎉 " : `${MEDALS[(t.rank ?? 1) - 1] ?? ""} `}</span>{t.name}
+                {!sameRank && <span className="ml-[0.3em] text-[0.45em] font-bold text-mute">{t.rank}位・おてつき {t.fouls}</span>}
               </li>
             ))}
           </ul>

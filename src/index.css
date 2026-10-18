@@ -203,6 +203,13 @@
     background: var(--color-sun);
     box-shadow: 0 3px 0 var(--color-sun-deep);
   }
+  /* 終了後の答え合わせ: 当たっていたのに押していなかったマス */
+  .cell-missed {
+    background: rgb(239 118 107 / 0.1);
+    box-shadow: inset 0 0 0 2.5px var(--color-coral);
+    outline: 2px dashed var(--color-coral);
+    outline-offset: -7px;
+  }
   .cell-selected {
     transform: scale(1.06);
     box-shadow: 0 0 0 3px var(--color-navy), 0 6px 14px rgb(38 52 76 / 0.25);

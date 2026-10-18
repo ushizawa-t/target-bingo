@@ -41,6 +41,20 @@ export interface Team {
   /** true のとき、参加者・スクリーンにはチーム名を伏せて表示する */
   hidden?: boolean;
   joinedAt: number;
+  /** 自分で押したスタンプ（「自分でスタンプ」方式のときに使う） */
+  stamps: Stamp[];
+  /** おてつき（出ていない数字を押した）時刻の一覧。同じ回にビンゴしたチームの順位を決めるのに使う */
+  fouls: number[];
+}
+
+/** チームが押したスタンプ */
+export interface Stamp {
+  /** 押した数字 */
+  n: number;
+  /** 押した時刻(ms) */
+  at: number;
+  /** 押した時点で最後に有効だった抽選の連番。同じ回のうちにビンゴを押したチームは同着になる */
+  round: number;
 }
 
 export interface Note {
@@ -104,6 +118,12 @@ export interface Settings {
   showEpisodes: boolean;
   /** open: 参加者がチーム名を入力 / preset: 主催者が登録したチームから選ぶ */
   teamMode: "open" | "preset";
+  /**
+   * マスの開け方。
+   * stamp: 出た数字を参加者が自分で探して押す。押したマスだけでラインを数え、押し忘れは自動で埋めない
+   * auto: 抽選と同時に全カードの該当マスを自動で開く
+   */
+  markMode: "stamp" | "auto";
 }
 
 export interface Game {
@@ -139,6 +159,12 @@ export interface TeamView {
   mask: boolean[] | null;
   achievedSeq: number | null;
   rank: number | null;
+  /** 押したスタンプの数（スタンプ方式のみ。FREE は含めない） */
+  stamped: number;
+  /** おてつきの回数（スタンプ方式のみ） */
+  fouls: number;
+  /** 当たっているのに押していないマスの数。司会者には常に、それ以外にはゲーム終了後だけ渡す */
+  missed: number | null;
   /** 司会者のみ */
   token?: string;
   cells?: Cell[];
@@ -179,7 +205,18 @@ export interface GameView {
   newWinners: string[];
   /** カード作成のヒントとして公開するクイズの問題文（参加受付中のみ。正解は含まない） */
   hints: string[];
-  me?: { id: string; name: string; cells: Cell[]; confirmed: boolean };
+  me?: {
+    id: string;
+    name: string;
+    cells: Cell[];
+    confirmed: boolean;
+    /** 押したスタンプの数字（スタンプ方式のみ） */
+    stamps: number[];
+    /** 押し忘れていた当たりの数字（ゲーム終了後の答え合わせでだけ渡す） */
+    missed: number[] | null;
+  };
+  /** 最新の抽選について、スタンプを押したチームの数と最速のチーム（スタンプ方式のみ） */
+  stampInfo: { stamped: number; fastest: { name: string; ms: number } | null } | null;
   host?: {
     memories: Memory[];
     quizzes: Quiz[];
@@ -230,7 +267,7 @@ export interface GameSummary {
 export interface GameResult {
   winners: string[];
   tie: boolean;
-  standings: { name: string; rank: number | null; lines: number }[];
+  standings: { name: string; rank: number | null; lines: number; fouls: number }[];
   drawn: number[];
   finishedAt: number;
 }

@@ -87,6 +87,14 @@ export function SettingsTab({ view, act }: { view: GameView; act: Act }) {
           <Row label="勝利に必要なライン数" hint="目安: 3ラインで15〜20分">
             <Stepper value={s.winLines} min={1} max={12} unit="ライン" disabled={!lobby} onChange={(winLines) => save({ winLines })} />
           </Row>
+          <Row
+            label="マスの開け方"
+            hint={s.markMode === "stamp"
+              ? "出た数字を参加者が自分で探してスタンプ。押したマスだけでビンゴを判定します（押し忘れは自動で埋まりません）"
+              : "抽選と同時に、全カードの当たりのマスが自動で開きます"}
+          >
+            <Segmented value={s.markMode} onChange={(markMode) => save({ markMode })} disabled={!lobby} options={[{ value: "stamp", label: "自分でスタンプ" }, { value: "auto", label: "自動で開く" }]} />
+          </Row>
           <Row label="チームの登録方法" hint={s.teamMode === "open" ? "参加者が自分でチーム名を入力" : "主催者が登録したチームから選んで参加"}>
             <Segmented value={s.teamMode} onChange={(teamMode) => save({ teamMode })} options={[{ value: "open", label: "自由参加" }, { value: "preset", label: "事前登録" }]} />
           </Row>

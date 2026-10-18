@@ -3,9 +3,10 @@
  * すべて純粋関数で、サーバー（確定処理）とブラウザ（表示用の再計算）の両方から使う。
  * カードの開放状態は「中央FREE + 取消されていない抽選履歴」から毎回再計算する。
  */
+import { FOUL_LOCK_MS } from "./timing";
 import type {
   Actor, Candidate, Cell, DrawEvent, DrawItem, Game, GameResult, GameView, Memory, Note, Quiz,
-  RuleType, Settings, SpecialRule, Stage, StageView, Team, TeamView,
+  RuleType, Settings, SpecialRule, Stage, StageView, Stamp, Team, TeamView,
 } from "./types";
 
 export class GameError extends Error {}
@@ -120,30 +121,68 @@ export function remainingNumbers(game: Game): number[] {
   return rest;
 }
 
+/** 有効なスタンプ（取り消された抽選の数字を除く）。押した順に並べる */
+export function effectiveStamps(team: Pick<Team, "stamps">, drawn: Set<number>): Stamp[] {
+  return (team.stamps ?? []).filter((st) => drawn.has(st.n)).sort((a, b) => a.at - b.at);
+}
+
 /**
- * 抽選履歴を先頭から再生し、各チームが規定ライン数へ最初に到達したイベント(seq)を求める。
- * 同じ seq で到達したチームは同着になる。
+ * 各チームが規定ライン数へ最初に到達した「回」(抽選の連番)と順位、各チームの開いているマスを求める。
+ * 同じ回に到達したチームは同着になる。
+ *
+ * - 自動で開く方式: 抽選履歴を先頭から再生し、その抽選で到達したら、その抽選の回
+ * - スタンプ方式: スタンプを押した順に再生し、ラインがそろったスタンプを押した時点の回。
+ *   開いているマスは、自分で押したマスだけ（押し忘れた当たりは開かない）
  */
 export function computeStandings(game: Game) {
   const teams = game.teams.filter((t) => t.confirmed);
   const achieved: Record<string, number> = {};
-  const drawn = new Set<number>();
-  for (const ev of activeDraws(game)) {
-    ev.opened.forEach((n) => drawn.add(n));
+  /** ビンゴした時点のおてつき回数（同じ回にビンゴしたチームの順位を決める） */
+  const foulsAtWin: Record<string, number> = {};
+  const drawn = new Set(drawnNumbers(game));
+  const opened: Record<string, Set<number>> = {};
+  const win = game.settings.winLines;
+
+  if (game.settings.markMode === "stamp") {
     for (const t of teams) {
-      if (!(t.id in achieved) && completedLines(t.cells, drawn).length >= game.settings.winLines) {
-        achieved[t.id] = ev.seq;
+      const marked = new Set<number>();
+      for (const st of effectiveStamps(t, drawn)) {
+        marked.add(st.n);
+        if (!(t.id in achieved) && completedLines(t.cells, marked).length >= win) {
+          achieved[t.id] = st.round;
+          foulsAtWin[t.id] = (t.fouls ?? []).filter((at) => at <= st.at).length;
+        }
+      }
+      opened[t.id] = marked;
+    }
+  } else {
+    const replay = new Set<number>();
+    for (const ev of activeDraws(game)) {
+      ev.opened.forEach((n) => replay.add(n));
+      for (const t of teams) {
+        if (!(t.id in achieved) && completedLines(t.cells, replay).length >= win) achieved[t.id] = ev.seq;
       }
     }
+    for (const t of teams) opened[t.id] = drawn;
   }
+
+  // 早い回にビンゴしたほうが上位。同じ回なら、ビンゴした時点のおてつきが少ないほうが上位。どちらも同じなら同着
+  const ahead = (a: string, b: string) =>
+    achieved[a] < achieved[b] || (achieved[a] === achieved[b] && (foulsAtWin[a] ?? 0) < (foulsAtWin[b] ?? 0));
   const rank: Record<string, number> = {};
   for (const id of Object.keys(achieved)) {
-    rank[id] = 1 + Object.values(achieved).filter((seq) => seq < achieved[id]).length;
+    rank[id] = 1 + Object.keys(achieved).filter((other) => ahead(other, id)).length;
   }
-  return { achieved, rank, drawn };
+  return { achieved, rank, drawn, opened, foulsAtWin };
 }
 
-/** 直近の有効な抽選で勝利条件に到達したチームID */
+/** 当たっているのに押していない数字（スタンプ方式の「見逃し」） */
+export function missedNumbers(team: Team, drawn: Set<number>): number[] {
+  const marked = new Set(effectiveStamps(team, drawn).map((st) => st.n));
+  return team.cells.filter((c): c is number => c != null && drawn.has(c) && !marked.has(c));
+}
+
+/** 直近の有効な抽選の回で勝利条件に到達したチームID */
 export function latestWinners(game: Game): string[] {
   const last = activeDraws(game).at(-1);
   if (!last) return [];
@@ -223,6 +262,7 @@ export const defaultSettings = (): Settings => ({
   spurtMax: 6,
   showEpisodes: true,
   teamMode: "open",
+  markMode: "stamp",
 });
 
 const text = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
@@ -349,7 +389,7 @@ function commitDraw(game: Game, ev: Omit<DrawEvent, "seq" | "at" | "opened">): v
   const opened = [...new Set(items.filter((it) => it.status === "new").map((it) => it.number))];
   game.draws.push({ ...ev, items, opened, seq: game.draws.length + 1, at: Date.now() });
   game.stage = null;
-  if (latestWinners(game).length > 0) game.status = "won";
+  if (game.settings.markMode === "auto" && latestWinners(game).length > 0) game.status = "won";
 }
 
 /* --------------------------------- アクション --------------------------------- */
@@ -376,7 +416,7 @@ function teamName(game: Game, raw: unknown, selfId?: string): string {
 function addTeam(game: Game, name: string, claimed: boolean): Team {
   if (game.teams.length >= 60) fail("チーム数が上限に達しました。");
   const team: Team = {
-    id: newId(), name, token: newToken(), claimed, cells: emptyCells(), confirmed: false, joinedAt: Date.now(),
+    id: newId(), name, token: newToken(), claimed, cells: emptyCells(), confirmed: false, joinedAt: Date.now(), stamps: [], fouls: [],
   };
   game.teams.push(team);
   return team;
@@ -429,6 +469,11 @@ export function applyAction(prev: Game, actor: Actor, action: Action): { game: G
         settings.winLines = clamp(int(action.winLines) ?? 3, 1, 12);
       }
       if (action.teamMode === "open" || action.teamMode === "preset") settings.teamMode = action.teamMode;
+      if ((action.markMode === "stamp" || action.markMode === "auto") && action.markMode !== settings.markMode) {
+        // 判定の仕方が変わるので、ゲーム中には切り替えない
+        need("lobby");
+        settings.markMode = action.markMode;
+      }
       if (action.rules && typeof action.rules === "object") {
         for (const r of SPECIAL_RULES) {
           const v = (action.rules as Record<string, unknown>)[r];
@@ -575,6 +620,34 @@ export function applyAction(prev: Game, actor: Actor, action: Action): { game: G
       findTeam(actor.teamId).claimed = true;
       break;
     }
+    case "stamp": {
+      // 出た数字を自分のカードから探して押す（スタンプ方式）
+      if (actor.role !== "team") return fail("チームとして参加してください。");
+      if (settings.markMode !== "stamp") fail("このゲームではマスは自動で開きます。");
+      if (game.status === "paused") fail("一時停止中です。再開までお待ちください。");
+      need("playing", "won");
+      const t = findTeam(actor.teamId);
+      if (!t.confirmed) fail("カードが確定していません。");
+      const n = int(action.number) ?? fail("数字が正しくありません。");
+      if (!t.cells.includes(n)) fail("その数字はカードにありません。");
+      t.stamps ??= [];
+      t.fouls ??= [];
+      const now = Date.now();
+      const lockedFor = (t.fouls.at(-1) ?? 0) + FOUL_LOCK_MS - now;
+      if (lockedFor > 0) fail(`おてつき中です。あと ${Math.ceil(lockedFor / 1000)} 秒お待ちください。`);
+      if (t.stamps.some((st) => st.n === n)) break;
+      if (!drawnNumbers(game).includes(n)) {
+        // まだ出ていない数字を押したら「おてつき」。回数を数え、しばらくスタンプを押せなくする
+        t.fouls.push(now);
+        return { game, result: { foul: true, lockMs: FOUL_LOCK_MS, fouls: t.fouls.length } };
+      }
+      const before = latestWinners(game);
+      t.stamps.push({ n, at: now, round: activeDraws(game).at(-1)?.seq ?? 0 });
+      // この回で新しくビンゴしたチームがいれば、ゲームを止めて発表する
+      const after = latestWinners(game);
+      if (after.some((id) => !before.includes(id))) game.status = "won";
+      break;
+    }
     case "card:edit": {
       if (actor.role !== "team") return fail("チームとして参加してください。");
       if (game.status !== "lobby") fail("ゲーム開始後はカードを変更できません。");
@@ -613,6 +686,10 @@ export function applyAction(prev: Game, actor: Actor, action: Action): { game: G
       game.draws = [];
       game.stage = null;
       game.status = "lobby";
+      for (const t of game.teams) {
+        t.stamps = [];
+        t.fouls = [];
+      }
       break;
 
     /* ---------- 抽選 ---------- */
@@ -669,6 +746,9 @@ export function applyAction(prev: Game, actor: Actor, action: Action): { game: G
       }
       const last = activeDraws(game).at(-1) ?? fail("取り消せる抽選がありません。");
       last.cancelled = true;
+      // 取り消した数字のスタンプも消す（あとで同じ数字が出たとき、古いスタンプが残らないように）
+      const remain = new Set(drawnNumbers(game));
+      for (const t of game.teams) t.stamps = (t.stamps ?? []).filter((st) => remain.has(st.n));
       // 取消後は履歴から勝敗を再計算する。直前の抽選で決まった勝利は無かったことになる
       if (game.status === "won") game.status = "playing";
       break;
@@ -697,8 +777,10 @@ export function buildView(game: Game, who: Actor): GameView {
   const actor: Actor = who.role === "team" && !game.teams.some((t) => t.id === who.teamId) ? { role: "guest" } : who;
   const isHost = actor.role === "host";
   const show = game.settings.showEpisodes;
-  const { achieved, rank, drawn } = computeStandings(game);
+  const { achieved, rank, drawn, opened } = computeStandings(game);
   const started = game.status !== "lobby";
+  const stampMode = game.settings.markMode === "stamp";
+  const finished = game.status === "finished";
 
   const teams: TeamView[] = game.teams.map((t, i) => {
     const mine = actor.role === "team" && actor.teamId === t.id;
@@ -709,11 +791,15 @@ export function buildView(game: Game, who: Actor): GameView {
       confirmed: t.confirmed,
       hidden: !!t.hidden,
       filled: filledCount(t.cells),
-      lines: t.confirmed ? completedLines(t.cells, drawn).length : 0,
-      reach: t.confirmed ? reachCount(t.cells, drawn) : 0,
-      mask: started && t.confirmed ? t.cells.map((_, idx) => isOpen(t.cells, idx, drawn)) : null,
+      // スタンプ方式では、押したマスだけを数える。押していない当たりの場所は、他の画面からも分からない
+      lines: t.confirmed ? completedLines(t.cells, opened[t.id] ?? drawn).length : 0,
+      reach: t.confirmed ? reachCount(t.cells, opened[t.id] ?? drawn) : 0,
+      mask: started && t.confirmed ? t.cells.map((_, idx) => isOpen(t.cells, idx, opened[t.id] ?? drawn)) : null,
       achievedSeq: achieved[t.id] ?? null,
       rank: rank[t.id] ?? null,
+      stamped: stampMode && t.confirmed ? effectiveStamps(t, drawn).length : 0,
+      fouls: stampMode ? (t.fouls ?? []).length : 0,
+      missed: stampMode && t.confirmed && started && (isHost || finished) ? missedNumbers(t, drawn).length : null,
     };
     if (isHost) {
       view.token = t.token;
@@ -762,11 +848,18 @@ export function buildView(game: Game, who: Actor): GameView {
     stage,
     newWinners: latestWinners(game),
     hints: quizHints(game),
+    stampInfo: stampMode ? stampSummary(game, teams, drawn) : null,
   };
 
   if (actor.role === "team") {
     const t = game.teams.find((x) => x.id === actor.teamId);
-    if (t) view.me = { id: t.id, name: t.name, cells: t.cells, confirmed: t.confirmed };
+    if (t) {
+      view.me = {
+        id: t.id, name: t.name, cells: t.cells, confirmed: t.confirmed,
+        stamps: stampMode ? effectiveStamps(t, drawn).map((st) => st.n) : [],
+        missed: stampMode && finished && t.confirmed ? missedNumbers(t, drawn) : null,
+      };
+    }
   }
   if (isHost) {
     view.host = {
@@ -782,12 +875,29 @@ export function buildView(game: Game, who: Actor): GameView {
   return view;
 }
 
+/** 最新の抽選の数字を押したチームの数と、最速で押したチーム（会場スクリーンの実況用） */
+function stampSummary(game: Game, views: TeamView[], drawn: Set<number>): GameView["stampInfo"] {
+  const last = activeDraws(game).at(-1);
+  if (!last || last.opened.length === 0) return null;
+  const latest = new Set(last.opened);
+  let stamped = 0;
+  let fastest: { name: string; ms: number } | null = null;
+  game.teams.forEach((t, i) => {
+    const first = effectiveStamps(t, drawn).find((st) => latest.has(st.n) && st.at >= last.at);
+    if (!first) return;
+    stamped += 1;
+    const ms = first.at - last.at;
+    if (!fastest || ms < fastest.ms) fastest = { name: views[i].name, ms };
+  });
+  return { stamped, fastest };
+}
+
 /** 表示用の順位表（達成順 → ライン数 → リーチ数） */
 export function sortStandings(teams: TeamView[]): TeamView[] {
   return teams
     .filter((t) => t.confirmed)
     .sort((a, b) =>
-      (a.rank ?? 999) - (b.rank ?? 999) || b.lines - a.lines || b.reach - a.reach || a.name.localeCompare(b.name, "ja"));
+      (a.rank ?? 999) - (b.rank ?? 999) || b.lines - a.lines || b.reach - a.reach || a.fouls - b.fouls || a.name.localeCompare(b.name, "ja"));
 }
 
 /** 終了時に保存する結果（勝者・同着区分・最終順位・抽選履歴） */
@@ -797,7 +907,7 @@ export function buildResult(game: Game): GameResult {
   return {
     winners,
     tie: winners.length > 1,
-    standings: teams.map((t) => ({ name: t.name, rank: t.rank, lines: t.lines })),
+    standings: teams.map((t) => ({ name: t.name, rank: t.rank, lines: t.lines, fouls: t.fouls })),
     drawn: drawnNumbers(game),
     finishedAt: Date.now(),
   };

@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   applyAction, buildView, cellErrors, completedLines, computeStandings, createGame, drawnNumbers,
   GameError, loveCandidates, memoryNumbers, reachCount, spurtPool, type Action,
 } from "./engine";
-import { drawLockRemaining, lockDuration, revealDuration } from "./timing";
+import { drawLockRemaining, FOUL_LOCK_MS, lockDuration, revealDuration } from "./timing";
 import type { Actor, Cell, Game } from "./types";
 
 const HOST: Actor = { role: "host" };
@@ -45,6 +45,8 @@ function started(cards: Cell[][] = [seqCard()]) {
     game = r.game;
     ids.push(r.teamId);
   });
+  // 既存の勝敗のテストは「自動で開く」方式で書いている（スタンプ方式は別の describe で確かめる）
+  game = host(game, { type: "settings", markMode: "auto" });
   return { game: host(game, { type: "start" }), ids };
 }
 
@@ -374,6 +376,188 @@ describe("連続抽選の待ち時間", () => {
     expect(lockDuration("normal")).toBeGreaterThan(revealDuration("normal"));
     // 判定に使うのは最後の抽選だけ
     expect(drawLockRemaining([...normal, { type: "love" as const, at: 20_000 }], 20_000)).toBe(lockDuration("love"));
+  });
+});
+
+describe("スタンプ方式", () => {
+  /** スタンプ方式で開始したゲーム（勝利は1ライン）。A の1行目は 1..5、B の1行目も 1..5（並び違い） */
+  const stampGame = () => {
+    let game = createGame({}, "TEST1");
+    const ids: string[] = [];
+    const b = seqCard();
+    [b[0], b[1], b[3], b[4]] = [5, 4, 2, 1];
+    for (const [i, cells] of [seqCard(), b, seqCard(30)].entries()) {
+      const r = join(game, `team${i + 1}`, cells);
+      game = r.game;
+      ids.push(r.teamId);
+    }
+    expect(game.settings.markMode).toBe("stamp");
+    game = host(game, { type: "settings", winLines: 1, loveMax: 10 });
+    return { game: host(game, { type: "start" }), ids };
+  };
+  const stamp = (g: Game, teamId: string, n: number) => act(g, { role: "team", teamId }, { type: "stamp", number: n });
+
+  it("出ていない数字を押すと「おてつき」になり、しばらく押せない", () => {
+    vi.useFakeTimers();
+    try {
+      let { game, ids } = stampGame();
+      game = open(game, [1, 2]);
+      const r = applyAction(game, { role: "team", teamId: ids[0] }, { type: "stamp", number: 3 });
+      expect(r.result).toMatchObject({ foul: true, fouls: 1 });
+      game = r.game;
+      expect(game.teams[0].stamps).toHaveLength(0);
+      expect(buildView(game, GUEST).teams[0].fouls).toBe(1);
+      // おてつきの直後は、出ている数字でも押せない
+      vi.advanceTimersByTime(FOUL_LOCK_MS - 100);
+      expect(() => stamp(game, ids[0], 1)).toThrow(/おてつき中/);
+      vi.advanceTimersByTime(200);
+      game = stamp(game, ids[0], 1);
+      expect(game.teams[0].stamps).toHaveLength(1);
+      expect(host(game, { type: "reset" }).teams[0].fouls).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("同じ回にビンゴしたら、ビンゴした時点のおてつきが少ないほうが上位。同じなら同着", () => {
+    vi.useFakeTimers();
+    try {
+      let { game, ids } = stampGame();
+      game = open(game, [1, 2, 3, 4, 5]);
+      // team1 は 1回おてつきしてからビンゴ
+      game = applyAction(game, { role: "team", teamId: ids[0] }, { type: "stamp", number: 6 }).game;
+      vi.advanceTimersByTime(FOUL_LOCK_MS + 10);
+      for (const n of [1, 2, 3, 4, 5]) game = stamp(game, ids[0], n);
+      expect(buildView(game, GUEST).teams[0].rank).toBe(1);
+      // 同じ回に、おてつきなしでビンゴした team2 が上位になる
+      for (const n of [5, 4, 3, 2, 1]) game = stamp(game, ids[1], n);
+      let view = buildView(game, GUEST);
+      expect(view.teams.find((t) => t.id === ids[1])!.rank).toBe(1);
+      expect(view.teams.find((t) => t.id === ids[0])!.rank).toBe(2);
+      // ビンゴしたあとのおてつきは、順位に影響しない
+      vi.advanceTimersByTime(10);
+      game = applyAction(game, { role: "team", teamId: ids[1] }, { type: "stamp", number: 6 }).game;
+      view = buildView(game, GUEST);
+      expect(view.teams.find((t) => t.id === ids[1])!.rank).toBe(1);
+      expect(view.teams.find((t) => t.id === ids[1])!.fouls).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("おてつきが同じなら同着のまま", () => {
+    let { game, ids } = stampGame();
+    game = open(game, [1, 2, 3, 4, 5]);
+    for (const n of [1, 2, 3, 4, 5]) game = stamp(game, ids[0], n);
+    for (const n of [5, 4, 3, 2, 1]) game = stamp(game, ids[1], n);
+    expect(buildView(game, GUEST).teams.filter((t) => t.rank === 1)).toHaveLength(2);
+  });
+
+  it("出た数字だけ、自分のカードにある数字だけを押せる", () => {
+    let { game, ids } = stampGame();
+    game = open(game, [1, 2, 60]);
+    expect(applyAction(game, { role: "team", teamId: ids[0] }, { type: "stamp", number: 3 }).result?.foul).toBe(true);
+    expect(() => stamp(game, ids[0], 60)).toThrow(/カードにありません/);
+    expect(() => act(game, HOST, { type: "stamp", number: 1 })).toThrow(/チームとして/);
+    game = stamp(game, ids[0], 1);
+    expect(stamp(game, ids[0], 1).teams[0].stamps).toHaveLength(1); // 同じ数字を2回押しても1つ
+    expect(() => stamp(host(game, { type: "pause" }), ids[0], 2)).toThrow(/一時停止/);
+  });
+
+  it("押したマスだけでラインを数え、押していない当たりは他の画面にも出さない", () => {
+    let { game, ids } = stampGame();
+    game = open(game, [1, 2, 3, 4]);
+    game = stamp(game, ids[0], 1);
+    const guest = buildView(game, GUEST);
+    expect(guest.teams[0].mask!.filter(Boolean)).toHaveLength(2); // FREE と 1 だけ
+    expect(guest.teams[0].stamped).toBe(1);
+    expect(guest.teams[0].missed).toBeNull(); // 見逃しの数は、ゲーム中は司会者にだけ見せる
+    expect(buildView(game, HOST).teams[0].missed).toBe(3);
+    const me = buildView(game, { role: "team", teamId: ids[0] }).me!;
+    expect(me.stamps).toEqual([1]);
+    expect(me.missed).toBeNull();
+    // 終了後は答え合わせとして見逃しを渡す
+    const done = buildView(host(game, { type: "finish" }), { role: "team", teamId: ids[0] });
+    expect(done.me!.missed).toEqual([2, 3, 4]);
+    expect(done.teams[0].missed).toBe(3);
+  });
+
+  it("押してラインがそろった瞬間にビンゴになり、同じ回のうちに押したチームは同着", () => {
+    let { game, ids } = stampGame();
+    game = open(game, [1, 2, 3, 4, 5]);
+    expect(game.status).toBe("playing"); // 抽選だけではビンゴにならない
+    for (const n of [1, 2, 3, 4]) game = stamp(game, ids[0], n);
+    expect(game.status).toBe("playing");
+    game = stamp(game, ids[0], 5);
+    expect(game.status).toBe("won");
+    expect(buildView(game, GUEST).newWinners).toEqual([ids[0]]);
+    // 次の抽選の前なら、あとから気づいて押したチームも同着
+    for (const n of [5, 4, 3, 2, 1]) game = stamp(game, ids[1], n);
+    let view = buildView(game, GUEST);
+    expect(view.newWinners.sort()).toEqual([ids[0], ids[1]].sort());
+    expect(view.teams.filter((t) => t.rank === 1)).toHaveLength(2);
+    // 次の回に押してビンゴしたチームは、同着2チームの次（3位）
+    game = host(game, { type: "continue" });
+    game = open(game, [31, 32, 33, 34, 35]);
+    for (const n of [31, 32, 33, 34, 35]) game = stamp(game, ids[2], n);
+    expect(game.status).toBe("won");
+    view = buildView(game, GUEST);
+    expect(view.teams.find((t) => t.id === ids[2])!.rank).toBe(3);
+    expect(view.newWinners).toEqual([ids[2]]);
+  });
+
+  it("押し忘れた数字は、あとの回に押してもよいが、その回の到達になる", () => {
+    let { game, ids } = stampGame();
+    game = open(game, [1, 2, 3, 4, 5]);
+    game = open(game, [40]);
+    for (const n of [1, 2, 3, 4, 5]) game = stamp(game, ids[0], n);
+    const rounds = game.teams[0].stamps.map((st) => st.round);
+    expect(new Set(rounds)).toEqual(new Set([game.draws.length]));
+    expect(computeStandings(game).achieved[ids[0]]).toBe(game.draws.length);
+  });
+
+  it("抽選を取り消すと、その数字のスタンプも消えてビンゴも取り消される", () => {
+    let { game, ids } = stampGame();
+    game = open(game, [1, 2, 3, 4]);
+    game = open(game, [5]);
+    for (const n of [1, 2, 3, 4, 5]) game = stamp(game, ids[0], n);
+    expect(game.status).toBe("won");
+    game = host(game, { type: "undo" });
+    expect(game.status).toBe("playing");
+    expect(game.teams[0].stamps.map((st) => st.n)).toEqual([1, 2, 3, 4]);
+    expect(buildView(game, GUEST).teams[0].rank).toBeNull();
+    // もう一度 5 が出ても、古いスタンプは残っていないので押し直しが必要
+    game = open(game, [5]);
+    expect(buildView(game, GUEST).teams[0].lines).toBe(0);
+    expect(host(game, { type: "reset" }).teams.every((t) => t.stamps.length === 0)).toBe(true);
+  });
+
+  it("会場スクリーン向けに、最新の数字を押したチーム数と最速のチームを出す", () => {
+    let { game, ids } = stampGame();
+    game = open(game, [1]);
+    expect(buildView(game, GUEST).stampInfo).toEqual({ stamped: 0, fastest: null });
+    // 押した時刻をずらして、team2 が先に押した状態にする
+    const drawnAt = game.draws.at(-1)!.at;
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(drawnAt + 1200);
+      game = stamp(game, ids[1], 1);
+      vi.setSystemTime(drawnAt + 2500);
+      game = stamp(game, ids[0], 1);
+    } finally {
+      vi.useRealTimers();
+    }
+    const info = buildView(game, GUEST).stampInfo!;
+    expect(info.stamped).toBe(2);
+    expect(info.fastest).toEqual({ name: "team2", ms: 1200 });
+  });
+
+  it("開け方の切り替えは開始前だけ。自動で開く方式ではスタンプを押せない", () => {
+    const { game, ids } = stampGame();
+    expect(() => host(game, { type: "settings", markMode: "auto" })).toThrow(/いまは/);
+    const auto = started().game;
+    expect(() => act(auto, { role: "team", teamId: auto.teams[0].id }, { type: "stamp", number: 1 })).toThrow(/自動で開きます/);
+    void ids;
   });
 });
 

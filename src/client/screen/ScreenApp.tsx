@@ -149,6 +149,8 @@ function TeamRow({ team, win }: { team: TeamView; win: number }) {
       </span>
       <span className="min-w-0 flex-1 truncate font-bold">{team.name}</span>
       {!team.rank && team.reach > 0 && <Pill tone="hot">リーチ {team.reach}</Pill>}
+      {team.fouls > 0 && <Pill tone="mute">おてつき {team.fouls}</Pill>}
+      {team.missed != null && team.missed > 0 && <Pill tone="mute">見逃し {team.missed}</Pill>}
       <MiniMask mask={team.mask} />
       <span className="shrink-0 font-black whitespace-nowrap tabular-nums">
         <span className="text-[1.25em]">{team.lines}</span>
@@ -264,6 +266,18 @@ function Live({ view }: { view: GameView }) {
             <h2 className="font-black">抽選ボード</h2>
             <p className="font-bold text-mute"><span className="text-[1.5em] font-black text-navy">{view.drawn.length}</span> / {total}</p>
           </div>
+          {/* スタンプ方式: 最新の数字を押したチームの数と、いちばん早く押したチーム（司会者の実況用） */}
+          {view.stampInfo && (
+            <div className="mb-[0.6em] flex flex-wrap items-center gap-[0.5em] text-[0.9em]">
+              <Pill tone="ok">🖐 スタンプ {view.stampInfo.stamped} チーム</Pill>
+              {view.stampInfo.fastest && (
+                <span className="min-w-0 truncate font-bold">
+                  <span className="text-coral-ink">⚡ 最速</span> {view.stampInfo.fastest.name}
+                  <span className="ml-[0.3em] text-mute">{(view.stampInfo.fastest.ms / 1000).toFixed(1)}秒</span>
+                </span>
+              )}
+            </div>
+          )}
           {/* 順位表に高さを残すため、スクリーンでは横長（15列）に並べる */}
           <NumberBoard view={view} columns={total > 50 ? 15 : 10} />
         </section>

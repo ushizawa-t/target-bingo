@@ -18,6 +18,9 @@ export const revealDuration = (type: RuleType) => (type === "normal" ? ROLL_MS +
 /** 次の抽選・演出を始められるようになるまでの待ち時間 */
 export const lockDuration = (type: RuleType) => revealDuration(type) + LOCK_MARGIN_MS;
 
+/** おてつき（出ていない数字を押した）あと、スタンプを押せない時間 */
+export const FOUL_LOCK_MS = 3000;
+
 /** 前の演出が終わるまで受け付けない操作（「取り消す」と「次の数字を発表」は含めない） */
 export const LOCKED_ACTIONS = new Set(["draw", "stage:start", "stage:commit"]);
 

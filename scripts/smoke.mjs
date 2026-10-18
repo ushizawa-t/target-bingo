@@ -100,7 +100,7 @@ if (KEY) {
 const host = await connect({ code, role: "host", key: KEY }).ready;
 check("司会者として接続できる", host.view?.role === "host");
 await host.act("sample");
-await host.act("settings", { winLines: 1, loveMax: 6 });
+await host.act("settings", { winLines: 1, loveMax: 6, markMode: "auto" });
 check("サンプルの数字が登録される", host.view.host.memories.length === 7 && host.view.host.quizzes.length === 2);
 
 // 登録データの追加・削除（削除は対象を id で指定する）
@@ -234,5 +234,47 @@ const gone = await connect({ code }).ready;
 check("削除後は参加できない", gone.closeCode === 4404);
 
 for (const c of [host, g2, back]) c.ws.close();
+
+// ---------- スタンプ方式 ----------
+{
+  const { code: sc } = await (await api("/api/games", { method: "POST", body: JSON.stringify({ title: "スタンプ確認" }) })).json();
+  const sh = await connect({ code: sc, role: "host", key: KEY }).ready;
+  check("新しいゲームはスタンプ方式になっている", sh.view.settings.markMode === "stamp");
+  await sh.act("sample");
+  await sh.act("settings", { winLines: 1, loveMax: 6 });
+  const sa = await connect({ code: sc }).ready;
+  await sa.act("join", { name: "A" });
+  await sa.act("card:confirm", { cells: card(30).map((c, i) => (i < 5 ? [5, 12, 7, 23, 9][i] : c)) });
+  const sb = await connect({ code: sc }).ready;
+  await sb.act("join", { name: "B" });
+  await sb.act("card:confirm", { cells: card(30).map((c, i) => (i < 5 ? [9, 23, 7, 12, 5][i] : c)) });
+  await sh.act("start");
+  await sh.act("stage:start", { rule: "love", numbers: [5, 12, 7, 23, 9] });
+  await sh.act("stage:commit", { expectSeq: sh.view.draws.length });
+  await sa.until((v) => v.drawn.length === 5);
+  check("抽選だけではマスが開かず、ビンゴにもならない", sa.view.status === "playing" && sa.view.teams.every((t) => t.lines === 0));
+  const foul = await sa.act("stamp", { number: 36 });
+  check("まだ出ていない数字を押すと「おてつき」になる", foul.foul === true && foul.fouls === 1);
+  check("おてつきの直後は押せない", await rejects(sa.act("stamp", { number: 5 }), /おてつき中/));
+  check("カードにない数字は押せない", await rejects(sa.act("stamp", { number: 31 }), /カードにありません/));
+  check("おてつきの回数が全員に見える", sb.view.teams.find((t) => t.name === "A").fouls === 1 || (await sb.until((v) => v.teams.find((t) => t.name === "A").fouls === 1)) != null);
+  await settle(3100);
+  check("司会者は押せない", await rejects(sh.act("stamp", { number: 5 }), /チームとして/));
+  for (const n of [5, 12, 7, 23]) await sa.act("stamp", { number: n });
+  check("押した数字が自分の画面に反映される", sa.view.me.stamps.length === 4);
+  check("押していない当たりは他のチームから分からない", sb.view.teams.find((t) => t.name === "A").mask.filter(Boolean).length === 5);
+  check("司会者には見逃しの数が見える", sh.view.teams.find((t) => t.name === "B").missed === 5);
+  await sa.act("stamp", { number: 9 });
+  await sb.until((v) => v.status === "won");
+  check("押してそろった瞬間にビンゴになる", sb.view.newWinners.length === 1 && sb.view.stampInfo.stamped === 1);
+  for (const n of [9, 23, 7, 12, 5]) await sb.act("stamp", { number: n });
+  await sa.until((v) => v.newWinners.length === 2);
+  check("同じ回なら、おてつきの少ないチームが上位", sa.view.teams.find((t) => t.name === "B").rank === 1 && sa.view.teams.find((t) => t.name === "A").rank === 2);
+  await sh.act("finish");
+  await sa.until((v) => v.status === "finished");
+  check("終了後は見逃しの答え合わせができる", Array.isArray(sa.view.me.missed) && sa.view.me.missed.length === 0);
+  await api(`/api/games/${sc}`, { method: "DELETE" });
+  for (const c of [sh, sa, sb]) c.ws.close();
+}
 console.log(failed ? `\n${failed} 件失敗` : "\nすべて成功");
 process.exit(failed ? 1 : 0);
