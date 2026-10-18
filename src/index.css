@@ -27,6 +27,16 @@
   --animate-shake: shake 0.12s linear infinite;
   --animate-fade: fade 0.3s ease-out both;
   --animate-sheet: sheet 0.3s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+
+  /* 抽選の演出（ルーレット） */
+  --animate-rays: rays 7s linear infinite;
+  --animate-wobble: wobble 0.3s ease-in-out infinite;
+  --animate-throb: throb 0.55s ease-in-out infinite;
+  --animate-orbit: orbit 1s linear infinite;
+  --animate-slam: slam 0.75s cubic-bezier(0.2, 1.3, 0.3, 1) both;
+  --animate-flash: flash 0.7s ease-out both;
+  --animate-quake: quake 0.5s linear both;
+  --animate-burst: burst 1s cubic-bezier(0.1, 0.8, 0.3, 1) both;
 }
 
 @keyframes pop {
@@ -58,6 +68,45 @@
 @keyframes fade {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+@keyframes rays {
+  to { transform: rotate(360deg); }
+}
+@keyframes wobble {
+  0%, 100% { transform: rotate(-14deg) scale(1); }
+  50% { transform: rotate(14deg) scale(1.1); }
+}
+@keyframes throb {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.12); opacity: 0.75; }
+}
+@keyframes orbit {
+  to { transform: rotate(360deg); }
+}
+@keyframes slam {
+  0% { transform: scale(3.4) rotate(-30deg); opacity: 0; }
+  40% { transform: scale(0.8) rotate(8deg); opacity: 1; }
+  65% { transform: scale(1.14) rotate(-3deg); }
+  85% { transform: scale(0.97) rotate(1deg); }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+@keyframes flash {
+  from { opacity: 0.95; }
+  to { opacity: 0; }
+}
+@keyframes quake {
+  0%, 100% { transform: translate(0, 0); }
+  12% { transform: translate(-16px, 8px); }
+  24% { transform: translate(14px, -10px); }
+  36% { transform: translate(-11px, -6px); }
+  48% { transform: translate(9px, 7px); }
+  60% { transform: translate(-6px, 4px); }
+  72% { transform: translate(4px, -3px); }
+  84% { transform: translate(-2px, 2px); }
+}
+@keyframes burst {
+  from { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.3); opacity: 0; }
 }
 @keyframes sheet {
   from { transform: translateY(24px); opacity: 0; }

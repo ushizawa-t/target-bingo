@@ -297,16 +297,104 @@ export function useSfx(scope: Scope) {
   }, [sound]);
 }
 
-function RollingNumber({ min, max }: { min: number; max: number }) {
+/**
+ * スロットのように数字を回し、だんだん遅くして、最後は本当の当選番号で止める。
+ * 当選番号は演出の開始時点で届いているので、止まる数字は必ず本物になる。
+ */
+function SlotNumber({ min, max, final, ms }: { min: number; max: number; final: number; ms: number }) {
   const [n, setN] = useState(min);
   useEffect(() => {
-    const timer = setInterval(() => setN(min + Math.floor(Math.random() * (max - min + 1))), 55);
-    return () => clearInterval(timer);
-  }, [min, max]);
+    let alive = true;
+    let gap = 40;
+    let elapsed = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const stopAt = ms - 280;
+    const tick = () => {
+      if (!alive) return;
+      elapsed += gap;
+      if (elapsed >= stopAt) {
+        setN(final);
+        return;
+      }
+      setN(min + Math.floor(Math.random() * (max - min + 1)));
+      gap = Math.min(280, gap * 1.1);
+      timer = setTimeout(tick, gap);
+    };
+    timer = setTimeout(tick, gap);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [min, max, final, ms]);
   return <>{n}</>;
 }
 
-/** 全画面の発表演出（ドラムロール → 数字 → カードへ反映）。音もここで鳴らす */
+/** 背景で回るスポットライトの光 */
+function Rays({ tone }: { tone: "dark" | "light" }) {
+  const ray = tone === "dark" ? "rgb(241 203 112 / 0.22)" : "rgb(241 203 112 / 0.32)";
+  const vignette = tone === "dark" ? "rgb(38 52 76 / 0.9)" : "rgb(255 248 237 / 0.85)";
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+      <div
+        className="animate-rays absolute top-1/2 left-1/2 aspect-square w-[240vmax] -translate-x-1/2 -translate-y-1/2"
+        style={{ background: `repeating-conic-gradient(from 0deg, ${ray} 0deg 8deg, transparent 8deg 22.5deg)` }}
+      />
+      <div className="absolute inset-0" style={{ background: `radial-gradient(circle at center, transparent 0 16vmin, ${vignette} 75vmin)` }} />
+    </div>
+  );
+}
+
+const ORBIT_COLORS = ["var(--color-coral)", "var(--color-sky)", "var(--color-sun)", "var(--color-paper)", "var(--color-coral)", "var(--color-sky)"];
+
+/** 抽選中のボールの周りを回る小さなボール */
+function Orbit() {
+  return (
+    <div className="animate-orbit pointer-events-none absolute inset-0" aria-hidden>
+      {ORBIT_COLORS.map((color, i) => (
+        <span
+          key={i}
+          className="absolute top-1/2 left-1/2 size-[0.42em] rounded-full shadow-[0_0_0.5em_rgb(255_255_255/0.6)]"
+          // 大きなボール（半径 約2.4em）の外側を回るよう、半径 2.95em の軌道に置く
+          style={{ background: color, transform: `translate(-50%, -50%) rotate(${i * 60}deg) translateY(-2.95em)` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+const BURST_COLORS = ["var(--color-coral)", "var(--color-sun)", "var(--color-sky)", "var(--color-paper)"];
+
+/** 発表の瞬間に、中心から粒が弾け飛ぶ */
+function Burst() {
+  return (
+    <div className="pointer-events-none absolute top-1/2 left-1/2" aria-hidden>
+      {Array.from({ length: 24 }, (_, i) => {
+        const angle = (i / 24) * Math.PI * 2;
+        const distance = 34 + (i % 3) * 14;
+        const size = 1.4 + (i % 4) * 0.8;
+        return (
+          <span
+            key={i}
+            className="animate-burst absolute top-0 left-0 rounded-full"
+            style={{
+              width: `${size}vmin`,
+              height: `${size}vmin`,
+              background: BURST_COLORS[i % BURST_COLORS.length],
+              animationDelay: `${(i % 5) * 25}ms`,
+              ["--dx" as string]: `${Math.cos(angle) * distance}vmin`,
+              ["--dy" as string]: `${Math.sin(angle) * distance}vmin`,
+            }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * 全画面の発表演出（ルーレット → 数字の発表 → カードへ反映）。音もここで鳴らす。
+ * 通常抽選は暗転してスポットライトの中でルーレットを回し、発表の瞬間に光って揺れる。
+ */
 export function RevealOverlay({ reveal, view, scope, rollMs }: { reveal: Reveal | null; view: GameView; scope: Scope; rollMs: number }) {
   const play = useSfx(scope);
   const phase = reveal?.phase;
@@ -321,30 +409,51 @@ export function RevealOverlay({ reveal, view, scope, rollMs }: { reveal: Reveal 
   if (!reveal) return null;
   const { event } = reveal;
   const item = event.items[0];
-  return (
-    <div className="animate-fade fixed inset-0 z-40 grid place-items-center bg-paper/95 p-6 backdrop-blur-md" aria-live="assertive">
-      {reveal.phase === "open" ? (
-        <div className="text-[clamp(2.2rem,9vmin,7rem)]">
-          <p className="animate-stamp text-pop text-center font-display text-[1.5em] font-black italic">OPEN!</p>
+
+  // 特殊ルールの一斉オープン
+  if (reveal.phase === "open") {
+    return (
+      <div className="animate-fade fixed inset-0 z-40 grid place-items-center overflow-hidden bg-paper/95 p-6" aria-live="assertive">
+        <Rays tone="light" />
+        <div className="animate-quake relative text-[clamp(2.2rem,9vmin,7rem)]">
+          <p className="animate-slam text-pop text-center font-display text-[1.7em] font-black italic">OPEN!</p>
           <EventShow event={{ ...event, items: event.items.filter((it) => it.status === "new"), message: undefined }} big />
           {event.opened.length === 0 && <p className="mt-[0.5em] text-center text-[0.45em] text-mute">新しく開く数字はありませんでした</p>}
+          <Burst />
         </div>
-      ) : (
-        <div className="flex flex-col items-center gap-[0.35em] text-center text-[clamp(2.6rem,13vmin,9rem)]">
-          <p className="text-[0.3em] font-black tracking-[0.3em] text-mute">{reveal.phase === "roll" ? "抽選中…" : "出ました！"}</p>
-          {reveal.phase === "roll" ? (
-            <Ball n={<RollingNumber min={view.settings.min} max={view.settings.max} />} className="animate-shake text-[2em] opacity-90" />
+        <div className="animate-flash pointer-events-none absolute inset-0 bg-white" aria-hidden />
+      </div>
+    );
+  }
+
+  // 通常抽選: ルーレット → 発表
+  const rolling = reveal.phase === "roll";
+  return (
+    <div className="animate-fade fixed inset-0 z-40 grid place-items-center overflow-hidden bg-navy/95 p-6" aria-live="assertive">
+      <Rays tone="dark" />
+      <div key={reveal.phase} className={cx("relative flex flex-col items-center gap-[0.4em] text-center text-[clamp(2.6rem,13vmin,9rem)]", !rolling && "animate-quake")}>
+        <p className={cx("text-[0.36em] font-black tracking-[0.3em] text-paper", rolling ? "animate-throb" : "animate-slam text-sun")}>
+          {rolling ? "抽選中…" : "出ました！"}
+        </p>
+        <div className="relative">
+          {rolling ? (
+            <span className="animate-wobble inline-block">
+              <Ball n={<SlotNumber min={view.settings.min} max={view.settings.max} final={item.number} ms={rollMs} />} className="text-[2.3em]" />
+            </span>
           ) : (
-            <Ball n={item.number} className="animate-pop text-[2em]" />
+            <Ball n={item.number} className="animate-slam text-[2.3em] shadow-[0_0_0_0.07em_var(--color-paper),0_0_1.2em_0.2em_rgb(241_203_112/0.75)]" />
           )}
-          {reveal.phase === "show" && item.notes.length > 0 && (
-            <div className="animate-rise mt-[0.3em] max-w-[18em] rounded-[0.6em] bg-navy/5 px-[0.7em] py-[0.45em] text-left text-[0.56em]">
-              <p className="mb-[0.2em] text-[0.5em] font-black text-coral-ink">💗 二人にゆかりの数字でした！</p>
-              <NoteList notes={item.notes} big />
-            </div>
-          )}
+          {rolling && <Orbit />}
+          {!rolling && <Burst />}
         </div>
-      )}
+        {!rolling && item.notes.length > 0 && (
+          <div className="animate-rise mt-[0.3em] max-w-[18em] rounded-[0.6em] bg-paper px-[0.7em] py-[0.45em] text-left text-[0.56em] text-navy">
+            <p className="mb-[0.2em] text-[0.5em] font-black text-coral-ink">💗 二人にゆかりの数字でした！</p>
+            <NoteList notes={item.notes} big />
+          </div>
+        )}
+      </div>
+      {!rolling && <div className="animate-flash pointer-events-none absolute inset-0 bg-white" aria-hidden />}
     </div>
   );
 }

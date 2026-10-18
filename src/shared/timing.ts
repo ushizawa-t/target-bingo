@@ -5,8 +5,8 @@
 import type { DrawEvent, RuleType } from "./types";
 
 /** 通常抽選: ドラムロール → 数字の発表 → カードへ反映 */
-export const ROLL_MS = 1900;
-export const SHOW_MS = 2100;
+export const ROLL_MS = 2500;
+export const SHOW_MS = 2300;
 /** 特殊ルールの一斉オープン */
 export const OPEN_MS = 1900;
 /** 通信の遅れのぶん、演出の長さに上乗せする余裕 */

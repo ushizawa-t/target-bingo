@@ -163,7 +163,7 @@ check("演出中は次の抽選を始められない", await rejects(host.act("d
 check("演出中は特殊ルールも始められない", await rejects(host.act("stage:start", { rule: "neighbors", base: 40 }), /演出が終わるまで/));
 // 押し間違いにすぐ対処できるよう、取り消しは演出中でもできる
 await host.act("undo", { expectSeq: 1 });
-await settle(4700);
+await settle(5600);
 check("二重送信を拒否する", await rejects(host.act("draw", { expectSeq: 0 }), /古く/));
 await g1.until((v) => v.drawn.length === 0);
 check("直前の抽選を取り消すと全画面で元に戻る", g1.view.draws[0].cancelled === true && g1.view.status === "playing");
