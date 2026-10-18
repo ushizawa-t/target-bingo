@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { completedLines, reachCount } from "../../shared/engine";
 import type { GameView } from "../../shared/types";
-import { BingoCard, Ball, EventShow, HistoryList, NumberBoard, RevealOverlay, Standings, useSfx, WinnerOverlay } from "../game";
+import { BingoCard, Ball, CueOverlay, EventShow, HistoryList, NumberBoard, ProgressBanner, RevealOverlay, Standings, useSfx, WinnerOverlay } from "../game";
 import { teamToken } from "../prefs";
 import { unlockAudio } from "../sound";
 import { attempt, Badge, Button, ConnectionDot, cx, FullMessage, Logo, Panel, PrefButtons, Segmented, StatusBadge } from "../ui";
@@ -71,6 +71,7 @@ export function PlayApp({ code }: { code: string }) {
       </header>
       <main className="px-4 pt-2 pb-10">{body}</main>
       <RevealOverlay reveal={reveal} view={view} scope="play" rollMs={ROLL_MS} />
+      {view.me?.confirmed && <CueOverlay view={view} scope="play" />}
     </div>
   );
 }
@@ -200,10 +201,53 @@ function Board({ view, act }: { view: GameView; act: Act }) {
     return () => clearTimeout(timer);
   }, [miss]);
 
+  // 特殊ルールの演出中に発表された数字（一斉オープンまでは未確定）。押すと「予約」になり、オープンの瞬間に自動でスタンプする
+  const announced = useMemo(
+    () => new Set(view.stage?.items.filter((it) => it.status === "new").map((it) => it.number) ?? []),
+    [view.stage],
+  );
+  const [reserved, setReserved] = useState<number[]>([]);
+  const reservedSet = useMemo(() => new Set(reserved), [reserved]);
+
+  const sendStamp = async (n: number) => {
+    setPending((p) => [...p, n]);
+    setJustStamped(n);
+    setMiss(null);
+    play.stamp();
+    navigator.vibrate?.(30);
+    await attempt(act("stamp", { number: n }));
+    setPending((p) => p.filter((x) => x !== n));
+  };
+
+  // 一斉オープンで確定した予約は自動でスタンプし、演出が中止された予約は消す
+  useEffect(() => {
+    if (reserved.length === 0) return;
+    const opened = reserved.filter((n) => drawn.has(n));
+    const keep = reserved.filter((n) => !drawn.has(n) && announced.has(n));
+    if (opened.length === 0 && keep.length === reserved.length) return;
+    setReserved(keep);
+    opened.forEach((n) => void sendStamp(n));
+    // 抽選の確定と、演出の中止にだけ反応する
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawn, announced]);
+
   const tapCell = async (index: number) => {
     const n = me.cells[index];
     if (n == null || stamped.has(n)) return;
     if (view.status === "paused") return setMiss("一時停止中です。再開までお待ちください");
+    if (!drawn.has(n) && announced.has(n)) {
+      // 発表されたけれど、まだ一斉オープン前の数字: 予約しておく（もう一度押すと取り消し）
+      if (reservedSet.has(n)) {
+        setReserved((r) => r.filter((x) => x !== n));
+        setMiss(null);
+        return;
+      }
+      setReserved((r) => [...r, n]);
+      setMiss(`ナイス！ ${n} は一斉オープンでスタンプされます`);
+      play.step();
+      navigator.vibrate?.(20);
+      return;
+    }
     if (!drawn.has(n)) {
       // まだ出ていない数字を押したら「おてつき」。サーバーで回数を数え、順位表に出る
       setShake(index);
@@ -214,13 +258,7 @@ function Board({ view, act }: { view: GameView; act: Act }) {
       await attempt(act("stamp", { number: n }));
       return;
     }
-    setPending((p) => [...p, n]);
-    setJustStamped(n);
-    setMiss(null);
-    play.stamp();
-    navigator.vibrate?.(30);
-    await attempt(act("stamp", { number: n }));
-    setPending((p) => p.filter((x) => x !== n));
+    await sendStamp(n);
   };
 
   const lines = completedLines(me.cells, opened).length;
@@ -230,7 +268,7 @@ function Board({ view, act }: { view: GameView; act: Act }) {
   // スタンプ方式では、出た数字の一覧（履歴・ボード）はスマホに出さない。数字は会場スクリーンで確かめてもらう。
   // ゲーム終了後は答え合わせのために出す
   const showLists = !stampMode || view.status === "finished";
-  const winnersKey = view.newWinners.join();
+  const winnersKey = `${view.winPending}:${view.newWinners.join()}`;
 
   return (
     <div className="space-y-4">
@@ -277,7 +315,7 @@ function Board({ view, act }: { view: GameView; act: Act }) {
             : <>出た数字を見つけたら<span className="font-bold text-navy">マスをタップしてスタンプ！</span><br /><span className="text-xs">まだ出ていない数字を押すと「おてつき」です</span></>}
         </p>
       )}
-      <BingoCard cells={me.cells} drawn={opened} fresh={fresh} missed={missed} shake={shake} onCell={canStamp ? tapCell : undefined} />
+      <BingoCard cells={me.cells} drawn={opened} fresh={fresh} missed={missed} reserved={reservedSet} shake={shake} onCell={canStamp ? tapCell : undefined} />
 
       {/* スタンプ方式では、出た数字は発表の演出と会場スクリーンでだけ見せる（聞き逃したら、スクリーンを見に行く）。
           終了後の答え合わせでは表示する */}
@@ -313,6 +351,7 @@ function Board({ view, act }: { view: GameView; act: Act }) {
       {showLists && tab === "board" && <Panel title="抽選ボード"><NumberBoard view={view} /></Panel>}
       {(!showLists || tab === "rank") && <Panel title="チーム順位"><Standings view={view} meId={me.id} /></Panel>}
 
+      <ProgressBanner lines={lines} reach={mine?.rank ? 0 : reach} win={win} active={!mine?.rank && (view.status === "playing" || view.status === "won")} />
       {view.status === "won" && dismissed !== winnersKey && (
         <WinnerOverlay view={view} meId={me.id} scope="play" onClose={() => setDismissed(winnersKey)} />
       )}

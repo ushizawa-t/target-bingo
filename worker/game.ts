@@ -106,6 +106,8 @@ export class GameRoom extends DurableObject<Env> {
         ...config,
         status: this.meta<Status>("status", "lobby"),
         stage: this.meta<Stage | null>("stage", null),
+        closedRound: this.meta<number>("closedRound", 0),
+        lastConfirmed: this.meta<number | null>("lastConfirmed", null),
         teams,
         draws,
       };
@@ -122,6 +124,8 @@ export class GameRoom extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       if (prev.status !== next.status) this.setMeta("status", next.status);
       if (!same(prev.stage, next.stage)) this.setMeta("stage", next.stage);
+      if (prev.closedRound !== next.closedRound) this.setMeta("closedRound", next.closedRound);
+      if (prev.lastConfirmed !== next.lastConfirmed) this.setMeta("lastConfirmed", next.lastConfirmed);
 
       const before = new Map(prev.teams.map((t) => [t.id, t]));
       for (const t of next.teams) {

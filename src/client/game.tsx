@@ -40,20 +40,25 @@ function NoteList({ notes, big, clamp }: { notes: Note[]; big?: boolean; clamp?:
 }
 
 /** 発表された数字の並び。未公開分は「?」で枠だけ見せる */
-function ItemRow({ items, total, big }: { items: DrawItem[]; total?: number; big?: boolean }) {
+function ItemRow({ items, total, big, live }: { items: DrawItem[]; total?: number; big?: boolean; live?: boolean }) {
   const hidden = Math.max(0, (total ?? items.length) - items.length);
   return (
     <div className="flex flex-wrap items-start justify-center gap-[0.5em]">
-      {items.map((it) => (
-        <div key={it.number} className="animate-pop flex w-[2.6em] flex-col items-center gap-[0.2em]">
-          <Ball n={it.number} tone={it.status === "new" ? "gold" : "dim"} />
+      {items.map((it, i) => {
+        // 演出中に、いま発表した（最後の）数字だけを派手に出す
+        const latest = live && i === items.length - 1;
+        return (
+        <div key={it.number} className={cx("relative flex w-[2.6em] flex-col items-center gap-[0.2em]", latest ? "animate-slam" : "animate-pop")}>
+          <Ball n={it.number} tone={it.status === "new" ? "gold" : "dim"} className={cx(latest && "shadow-[0_0_0_0.06em_var(--color-paper),0_0_0.8em_0.15em_rgb(241_203_112/0.8)]")} />
+          {latest && <Burst />}
           {(it.label || ITEM_STATUS[it.status]) && (
             <span className={cx("text-center leading-tight font-bold", big ? "text-[0.3em]" : "text-[11px]", it.status === "new" ? "text-coral-ink" : "text-mute")}>
               {[it.label, ITEM_STATUS[it.status]].filter(Boolean).join("・")}
             </span>
           )}
         </div>
-      ))}
+        );
+      })}
       {Array.from({ length: hidden }, (_, i) => (
         <div key={`h${i}`} className="flex w-[2.6em] justify-center">
           <Ball n="?" tone="hidden" />
@@ -107,7 +112,7 @@ export function EventShow({ event, stage, big, focus, className }: {
           <span className="mr-[0.3em] text-coral-ink">Q.</span>{src.question}
         </p>
       )}
-      <ItemRow items={src.items} total={stage?.total} big={big} />
+      <ItemRow items={src.items} total={stage?.total} big={big} live={!!stage} />
       {src.message && <p className={cx("max-w-[34em] leading-relaxed text-navy/90", big ? "text-[0.45em]" : "text-sm")}>{src.message}</p>}
       {/* スマホの絞り込み表示では、長いエピソードがカードを画面の外へ押し出さないよう数行に収める */}
       <div className="max-w-[40em] text-left"><NoteList notes={notes} big={big} clamp={focus && !big} /></div>
@@ -122,7 +127,7 @@ export function EventShow({ event, stage, big, focus, className }: {
 
 /* ------------------------------ ビンゴカード ------------------------------ */
 
-export function BingoCard({ cells, drawn, fresh, missed, shake, selected, errors, onCell, className }: {
+export function BingoCard({ cells, drawn, fresh, missed, reserved, shake, selected, errors, onCell, className }: {
   cells: Cell[];
   /** 開いている数字（自動で開く方式は抽選済みの数字、スタンプ方式は押した数字） */
   drawn?: Set<number>;
@@ -130,6 +135,8 @@ export function BingoCard({ cells, drawn, fresh, missed, shake, selected, errors
   fresh?: Set<number>;
   /** 当たっていたのに押していなかった数字（終了後の答え合わせ） */
   missed?: Set<number>;
+  /** 一斉オープン待ちで予約したマス（特殊ルールの演出中） */
+  reserved?: Set<number>;
   /** 揺らすマス（まだ出ていない数字を押したとき） */
   shake?: number | null;
   selected?: number | null;
@@ -148,6 +155,7 @@ export function BingoCard({ cells, drawn, fresh, missed, shake, selected, errors
           const inLine = opened && lineCells.has(i);
           const isFresh = value != null && fresh?.has(value);
           const isMissed = !opened && value != null && missed?.has(value);
+          const isReserved = !opened && value != null && !!reserved?.has(value);
           const label = free ? "FREE（開放済み）" : value == null ? "未入力" : `${value}${inLine ? " ライン完成" : opened ? " 開放済み" : isMissed ? " 見逃し" : ""}`;
           const body = free ? (
             <span className="flex flex-col items-center leading-none">
@@ -162,8 +170,13 @@ export function BingoCard({ cells, drawn, fresh, missed, shake, selected, errors
                   {inLine ? "★" : "♥"}
                 </span>
               )}
+              {/* 開いた瞬間は、はんこを押したような輪を重ねる */}
+              {opened && isFresh && (
+                <span className="animate-ring pointer-events-none absolute inset-[-12%] rounded-full border-[1.6cqw] border-coral-deep" aria-hidden />
+              )}
               {errors?.[i] && <span className="absolute -top-1 -right-1 grid size-[5cqw] place-items-center rounded-full bg-danger text-[3cqw] text-white">!</span>}
               {isMissed && <span className="absolute bottom-[6%] left-1/2 -translate-x-1/2 text-[2.6cqw] font-black whitespace-nowrap text-coral-ink">見逃し</span>}
+              {isReserved && <span className="absolute bottom-[6%] left-1/2 -translate-x-1/2 text-[2.4cqw] font-black whitespace-nowrap text-navy">OPEN待ち</span>}
             </>
           );
           const cls = cx(
@@ -173,6 +186,7 @@ export function BingoCard({ cells, drawn, fresh, missed, shake, selected, errors
             inLine && "cell-line",
             isFresh && "animate-pop",
             isMissed && "cell-missed",
+            isReserved && "cell-reserved",
             shake === i && "animate-[shake_0.1s_linear_4]",
             selected === i && "cell-selected",
             errors?.[i] && "ring-2 ring-danger",
@@ -260,6 +274,8 @@ export function Standings({ view, meId, big, limit }: { view: GameView; meId?: s
   const teams = sortStandings(view.teams);
   const list = limit ? teams.slice(0, limit) : teams;
   const win = view.settings.winLines;
+  // 司会者が確定するまでは、ビンゴしたチームの順位は「暫定」
+  const pendingIds = new Set(view.winPending ? view.newWinners : []);
   if (teams.length === 0) return <p className="py-4 text-center text-sm text-mute">カードを確定したチームがまだありません</p>;
   return (
     <ol className={cx("space-y-[0.45em]", big ? "text-[1em]" : "text-sm")}>
@@ -272,7 +288,7 @@ export function Standings({ view, meId, big, limit }: { view: GameView; meId?: s
           )}
         >
           <span className="w-[2em] shrink-0 text-center text-[1.15em] font-black">
-            {t.rank ? (MEDALS[t.rank - 1] ?? `${t.rank}位`) : <span className="text-[0.75em] text-mute">—</span>}
+            {pendingIds.has(t.id) ? "🏁" : t.rank ? (MEDALS[t.rank - 1] ?? `${t.rank}位`) : <span className="text-[0.75em] text-mute">—</span>}
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline font-bold">
@@ -280,7 +296,9 @@ export function Standings({ view, meId, big, limit }: { view: GameView; meId?: s
               {t.id === meId && <span className="ml-1 shrink-0 text-[0.75em] text-coral-ink">（あなた）</span>}
             </span>
             <span className="flex flex-wrap items-center gap-[0.4em] text-[0.78em] text-mute">
-              {t.rank ? <span className="font-bold text-navy">{t.rank}位 ビンゴ達成</span> : t.reach > 0 && <span className="font-bold text-coral-ink">リーチ {t.reach}</span>}
+              {pendingIds.has(t.id) ? <span className="font-bold text-navy">フィニッシュ（暫定{t.rank}位）</span>
+                : t.rank ? <span className="font-bold text-navy">{t.rank}位 ビンゴ達成</span>
+                : t.reach > 0 && <span className="font-bold text-coral-ink">リーチ {t.reach}</span>}
               {t.fouls > 0 && <span className="font-bold">おてつき {t.fouls}</span>}
               {t.missed != null && t.missed > 0 && <span className="font-bold text-coral-ink">見逃し {t.missed}</span>}
             </span>
@@ -306,7 +324,8 @@ export function useSfx(scope: Scope) {
     const wrap = <A extends unknown[]>(fn: (...a: A) => void) => (...a: A) => void (sound && fn(...a));
     return {
       roll: wrap(sfx.roll), reveal: wrap(sfx.reveal), step: wrap(sfx.step), open: wrap(sfx.open), win: wrap(sfx.win),
-      stamp: wrap(sfx.stamp), miss: wrap(sfx.miss),
+      stamp: wrap(sfx.stamp), miss: wrap(sfx.miss), start: wrap(sfx.start), chance: wrap(sfx.chance), reach: wrap(sfx.reach),
+      line: wrap(sfx.line), finish: wrap(sfx.finish),
     };
   }, [sound]);
 }
@@ -475,6 +494,134 @@ export function RevealOverlay({ reveal, view, scope, rollMs }: { reveal: Reveal 
   );
 }
 
+/* ------------------------------ 抽選以外の場面の演出 ------------------------------ */
+
+const CUE_MS = 2300;
+
+/**
+ * ゲーム開始と、特殊ルールの始まりを全画面で知らせる（参加者・スクリーン共通）。
+ * 状態が変わった瞬間にだけ出す。再読み込みや途中から開いた画面では出さない。
+ * 「次の数字を発表」で数字が1つ出るたびに音も鳴らす。
+ */
+export function CueOverlay({ view, scope }: { view: GameView; scope: Scope }) {
+  const play = useSfx(scope);
+  const { anim } = usePrefs(scope);
+  const [cue, setCue] = useState<{ kind: "start" | "chance"; title: string; icon: string; sub?: string } | null>(null);
+  const prev = useRef<{ status: string; stageKey: string | null; step: number } | null>(null);
+  const stageKey = view.stage ? `${view.draws.length}:${view.stage.rule}` : null;
+  const step = view.stage?.step ?? 0;
+
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = { status: view.status, stageKey, step };
+    if (!before) return; // 開いた直後は、過去の出来事を演出しない
+    let next: { kind: "start" | "chance"; title: string; icon: string; sub?: string } | null = null;
+    if (before.status === "lobby" && view.status === "playing") {
+      next = { kind: "start", title: "GAME START!", icon: "🎯", sub: `${view.settings.winLines} ライン完成で勝利！` };
+      play.start();
+    } else if (stageKey && stageKey !== before.stageKey && view.stage) {
+      next = { kind: "chance", title: view.stage.title, icon: RULE_ICONS[view.stage.rule], sub: view.stage.subtitle };
+      play.chance();
+    } else if (stageKey && stageKey === before.stageKey && step > before.step) {
+      play.step();
+    }
+    if (next && anim) setCue(next);
+    // 状態が変わった瞬間にだけ反応する
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view.status, stageKey, step]);
+
+  // 表示したら、一定時間で必ず閉じる
+  useEffect(() => {
+    if (!cue) return;
+    const timer = setTimeout(() => setCue(null), CUE_MS);
+    return () => clearTimeout(timer);
+  }, [cue]);
+
+  // 司会者が演出を先に進めた・中止した・確定したら、すぐに閉じる
+  useEffect(() => {
+    if (cue?.kind === "chance" && (step > 0 || !stageKey)) setCue(null);
+  }, [cue, step, stageKey]);
+
+  if (!cue) return null;
+  const start = cue.kind === "start";
+  return (
+    <div
+      className={cx("animate-fade fixed inset-0 z-40 grid place-items-center overflow-hidden p-6", start ? "bg-coral/95" : "bg-navy/95")}
+      aria-live="assertive"
+      onClick={() => setCue(null)}
+    >
+      <Rays tone="dark" />
+      <div className="animate-quake relative flex flex-col items-center gap-[0.3em] text-center text-[clamp(2rem,10vmin,7rem)]">
+        <span className="animate-slam text-[1.4em] leading-none" aria-hidden>{cue.icon}</span>
+        <div className="relative">
+          <p
+            className={cx("animate-slam leading-tight font-black", start ? "font-display text-[1.5em] italic text-paper" : "text-[1em] text-sun")}
+            style={{ textShadow: "0.06em 0.06em 0 rgb(38 52 76 / 0.6)" }}
+          >
+            {cue.title}
+          </p>
+          <Burst />
+        </div>
+        {cue.sub && <p className="animate-rise text-[0.4em] font-black text-paper">{cue.sub}</p>}
+      </div>
+      <div className="animate-flash pointer-events-none absolute inset-0 bg-white" aria-hidden />
+    </div>
+  );
+}
+
+/**
+ * 自分のチームのラインがそろった・リーチが増えた瞬間に、画面中央へ大きく知らせる（参加者のスマホ用）。
+ * 勝利に必要なライン数に届いたときは、BINGO の発表に任せて出さない。
+ */
+export function ProgressBanner({ lines, reach, win, active }: { lines: number; reach: number; win: number; active: boolean }) {
+  const play = useSfx("play");
+  const { anim } = usePrefs("play");
+  const prev = useRef<{ lines: number; reach: number } | null>(null);
+  const [banner, setBanner] = useState<{ id: number; kind: "line" | "reach" } | null>(null);
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = { lines, reach };
+    if (!before || !active) return;
+    let kind: "line" | "reach" | null = null;
+    if (lines > before.lines && lines < win) {
+      kind = "line";
+      play.line();
+      navigator.vibrate?.([80, 40, 80, 40, 160]);
+    } else if (lines === before.lines && reach > before.reach) {
+      kind = "reach";
+      play.reach();
+      navigator.vibrate?.([40, 30, 40, 30, 80]);
+    }
+    if (kind && anim) setBanner({ id: Date.now(), kind });
+    // ライン数・リーチ数が変わった瞬間にだけ反応する
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines, reach]);
+  useEffect(() => {
+    if (!banner) return;
+    const timer = setTimeout(() => setBanner(null), banner.kind === "line" ? 2200 : 1700);
+    return () => clearTimeout(timer);
+  }, [banner]);
+  if (!banner) return null;
+  if (banner.kind === "reach") {
+    return (
+      <div className="pointer-events-none fixed inset-0 z-30 grid place-items-center" aria-live="polite">
+        <p key={banner.id} className="animate-banner rounded-full bg-coral px-8 py-3 text-4xl font-black whitespace-nowrap text-paper shadow-[0_6px_0_var(--color-coral-deep),0_12px_40px_rgb(239_118_107/0.5)]">
+          リーチ！{reach > 1 && <span className="ml-2 text-2xl">×{reach}</span>}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="pointer-events-none fixed inset-0 z-30 grid place-items-center" aria-live="polite">
+      <div key={banner.id} className="animate-banner relative mx-4 flex max-w-[calc(100vw-2rem)] flex-col items-center rounded-[2rem] bg-sun px-6 py-4 text-navy shadow-[0_6px_0_var(--color-sun-deep),0_14px_50px_rgb(241_203_112/0.7)]">
+        <p className="text-[clamp(1.8rem,9vw,2.6rem)] leading-none font-black whitespace-nowrap">{lines} ライン達成！</p>
+        <p className="mt-2 text-base font-black whitespace-nowrap">あと {win - lines} ラインでビンゴ！</p>
+        {anim && <Burst />}
+      </div>
+    </div>
+  );
+}
+
 /* ------------------------------ 勝利の演出 ------------------------------ */
 
 const CONFETTI_COLORS = ["#ef766b", "#82bed1", "#f1cb70", "#26344c", "#d85f54", "#5e9fb6", "#dbae48"];
@@ -537,13 +684,45 @@ export function WinnerOverlay({ view, meId, scope, onClose, children }: {
   const play = useSfx(scope);
   const { anim } = usePrefs(scope);
   const winners = view.teams.filter((t) => view.newWinners.includes(t.id));
-  const key = winners.map((t) => t.id).join();
+  const pending = view.winPending;
+  const key = `${pending}:${winners.map((t) => t.id).join()}`;
   useEffect(() => {
-    if (key) play.win();
-    // 勝者が決まった瞬間にだけ鳴らす
+    if (winners.length === 0) return;
+    if (pending) play.finish();
+    else play.win();
+    // 勝者が決まった・確定した瞬間にだけ鳴らす
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   if (winners.length === 0) return null;
+  if (pending) {
+    // スタンプ方式でビンゴした直後。順位は司会者の確定で決まるので、ここでは「フィニッシュ」とだけ出す
+    const mineDone = winners.some((t) => t.id === meId);
+    return (
+      <div className="animate-fade fixed inset-0 z-30 grid place-items-center overflow-hidden bg-navy/92 p-6 text-center">
+        {anim && <Rays tone="dark" />}
+        <div className={cx("relative text-[clamp(1.5rem,7vmin,5rem)] text-paper", anim && "animate-quake")}>
+          <div className="relative">
+            <p className="animate-slam font-display text-[2.4em] leading-none font-black text-sun italic" style={{ textShadow: "0.05em 0.05em 0 rgb(0 0 0 / 0.35)" }}>BINGO!</p>
+            {anim && <Burst />}
+          </div>
+          <ul className="mt-[0.4em] space-y-[0.15em]">
+            {winners.map((t) => (
+              <li key={t.id} className="animate-pop text-[1em] font-black">
+                <span aria-hidden>🏁 </span>{t.name} <span className="text-[0.6em] text-sun">フィニッシュ！</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-[0.6em] text-[0.45em] font-bold text-paper/85">順位は司会者の発表で確定します</p>
+          {meId && !mineDone && (
+            <p className="mt-[0.3em] text-[0.45em] font-black text-sun">次の数字が出る前にビンゴすれば、同時フィニッシュ！</p>
+          )}
+          <div className="mt-[0.9em] text-base">{children}</div>
+          {onClose && <Button variant="soft" className="mt-4" onClick={onClose}>カードを見る</Button>}
+        </div>
+        {anim && <div className="animate-flash pointer-events-none absolute inset-0 bg-white" aria-hidden />}
+      </div>
+    );
+  }
   const mine = winners.some((t) => t.id === meId);
   // 同じ回にビンゴしたチームは、おてつきの少ない順に順位が付く（同じなら同着）
   const ordered = [...winners].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
@@ -552,9 +731,13 @@ export function WinnerOverlay({ view, meId, scope, onClose, children }: {
   return (
     <>
       {anim && <Confetti />}
-      <div className="animate-fade fixed inset-0 z-30 grid place-items-center bg-paper/92 p-6 text-center backdrop-blur-sm">
-        <div className="text-[clamp(1.5rem,7vmin,5rem)]">
-          <p className="animate-stamp text-pop font-display text-[2.1em] leading-none font-black italic">BINGO!</p>
+      <div className="animate-fade fixed inset-0 z-30 grid place-items-center overflow-hidden bg-paper/92 p-6 text-center backdrop-blur-sm">
+        {anim && <Rays tone="light" />}
+        <div className={cx("relative text-[clamp(1.5rem,7vmin,5rem)]", anim && "animate-quake")}>
+          <div className="relative">
+            <p className="animate-slam text-pop font-display text-[2.4em] leading-none font-black italic">BINGO!</p>
+            {anim && <Burst />}
+          </div>
           <p className="mt-[0.5em] text-[0.5em] font-bold text-mute">
             {sameRank ? <>{rank === 1 ? "優勝" : `${rank}位`}{winners.length > 1 && `（${winners.length}チーム同着）`}</>
               : "同じ回にビンゴ！ おてつきの少ない順"}
@@ -571,6 +754,7 @@ export function WinnerOverlay({ view, meId, scope, onClose, children }: {
           <div className="mt-[0.9em] text-base">{children}</div>
           {onClose && <Button variant="soft" className="mt-4" onClick={onClose}>カードを見る</Button>}
         </div>
+        {anim && <div className="animate-flash pointer-events-none absolute inset-0 bg-white" aria-hidden />}
       </div>
     </>
   );

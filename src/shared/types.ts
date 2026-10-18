@@ -140,6 +140,13 @@ export interface Game {
   draws: DrawEvent[];
   stage: Stage | null;
   createdAt: number;
+  /**
+   * スタンプ方式で、司会者が順位を確定した最後の「回」。これ以前の回の順位は動かない。
+   * 確定後に同じ抽選のうちにビンゴしたチームは、少しだけ後ろの回（+0.001）として扱う
+   */
+  closedRound: number;
+  /** 直前に司会者が確定して発表した回（発表の表示に使う。次へ進んだら null） */
+  lastConfirmed: number | null;
 }
 
 export type Actor = { role: "host" } | { role: "team"; teamId: string } | { role: "guest" };
@@ -201,8 +208,10 @@ export interface GameView {
   /** 有効な抽選で開放された数字（抽選順） */
   drawn: number[];
   stage: StageView | null;
-  /** 直近の抽選で規定ライン数に到達したチーム */
+  /** 直近の抽選で規定ライン数に到達したチーム（スタンプ方式で確定後は、確定して発表したチーム） */
   newWinners: string[];
+  /** スタンプ方式で、ビンゴしたチームがいて司会者の確定を待っている（この間は順位を「暫定」として扱う） */
+  winPending: boolean;
   /** カード作成のヒントとして公開するクイズの問題文（参加受付中のみ。正解は含まない） */
   hints: string[];
   me?: {

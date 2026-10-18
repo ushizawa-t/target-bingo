@@ -37,6 +37,8 @@
   --animate-flash: flash 0.7s ease-out both;
   --animate-quake: quake 0.5s linear both;
   --animate-burst: burst 1s cubic-bezier(0.1, 0.8, 0.3, 1) both;
+  --animate-ring: ring 0.7s ease-out both;
+  --animate-banner: banner 1.6s cubic-bezier(0.2, 1.2, 0.3, 1) both;
 }
 
 @keyframes pop {
@@ -107,6 +109,19 @@
 @keyframes burst {
   from { transform: translate(-50%, -50%) scale(1); opacity: 1; }
   to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.3); opacity: 0; }
+}
+@keyframes ring {
+  0% { transform: scale(1.9) rotate(-25deg); opacity: 0; }
+  35% { transform: scale(0.92) rotate(4deg); opacity: 1; }
+  70% { transform: scale(1.05); opacity: 0.9; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+@keyframes banner {
+  0% { transform: scale(0.3) rotate(-8deg); opacity: 0; }
+  25% { transform: scale(1.12) rotate(2deg); opacity: 1; }
+  40% { transform: scale(1) rotate(0); }
+  80% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(0.9); opacity: 0; }
 }
 @keyframes sheet {
   from { transform: translateY(24px); opacity: 0; }
@@ -209,6 +224,14 @@
     box-shadow: inset 0 0 0 2.5px var(--color-coral);
     outline: 2px dashed var(--color-coral);
     outline-offset: -7px;
+  }
+  /* 特殊ルールの演出中に予約したマス（一斉オープンでスタンプされる） */
+  .cell-reserved {
+    background: rgb(241 203 112 / 0.35);
+    box-shadow: inset 0 0 0 2.5px var(--color-sun-deep);
+    outline: 2px dashed var(--color-sun-deep);
+    outline-offset: -7px;
+    animation: throb 0.9s ease-in-out infinite;
   }
   .cell-selected {
     transform: scale(1.06);

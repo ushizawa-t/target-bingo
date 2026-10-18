@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   applyAction, buildView, cellErrors, completedLines, computeStandings, createGame, drawnNumbers,
-  GameError, loveCandidates, memoryNumbers, reachCount, spurtPool, type Action,
+  GameError, loveCandidates, memoryNumbers, reachCount, reservedNumbers, spurtPool, type Action,
 } from "./engine";
 import { drawLockRemaining, lockDuration, revealDuration } from "./timing";
 import type { Actor, Cell, Game } from "./types";
@@ -120,6 +120,26 @@ describe("通常抽選", () => {
     expect(Math.max(...drawn)).toBe(75);
     if (game.status === "won") game = host(game, { type: "continue" });
     expect(() => host(game, { type: "draw" })).toThrow(/すべての数字/);
+  });
+
+  it("二人の数字とクイズの正解は、ほかの数字がなくなるまで通常抽選に出ない", () => {
+    let { game } = started();
+    game = host(game, { type: "settings" });
+    game = host(game, { type: "memory:save", memory: { kind: "date", category: "誕生日", title: "A", month: 5, day: 12, episode: "" } });
+    game = host(game, { type: "memory:save", memory: { kind: "number", category: "年数", title: "B", number: 80, episode: "" } }); // 範囲外
+    game = host(game, { type: "quiz:save", quiz: { question: "Q", answer: 33, episode: "" } });
+    game = host(game, { type: "destiny:set", groom: [44], bride: [] });
+    expect([...reservedNumbers(game)].sort((a, b) => a - b)).toEqual([5, 12, 33]);
+    const order: number[] = [];
+    for (let i = 0; i < 75; i++) {
+      if (game.status === "won") game = host(game, { type: "continue" });
+      game = host(game, { type: "draw" });
+      order.push(game.draws.at(-1)!.opened[0]);
+    }
+    // 先に 72 個のふつうの数字（運命の数字 44 を含む）が出て、最後の 3 個が二人の数字とクイズの正解
+    expect(order.slice(0, 72).some((n) => [5, 12, 33].includes(n))).toBe(false);
+    expect(order.slice(0, 72)).toContain(44);
+    expect(order.slice(72).sort((a, b) => a - b)).toEqual([5, 12, 33]);
   });
 
   it("二重送信（古い expectSeq）を拒否する", () => {
@@ -439,6 +459,22 @@ describe("スタンプ方式", () => {
     }
   });
 
+  it("特殊ルールの演出中に発表済みの数字を押しても、おてつきにはならない", () => {
+    let { game, ids } = stampGame();
+    game = host(game, { type: "memory:save", memory: { kind: "number", category: "x", title: "a", number: 1, episode: "" } });
+    game = host(game, { type: "memory:save", memory: { kind: "number", category: "x", title: "b", number: 2, episode: "" } });
+    game = host(game, { type: "stage:start", rule: "love", numbers: [1, 2] });
+    game = host(game, { type: "stage:next" });
+    // 発表済み（1）は「一斉オープンまで待って」。おてつきにはしない
+    expect(() => stamp(game, ids[0], 1)).toThrow(/一斉オープン/);
+    expect(game.teams[0].fouls).toHaveLength(0);
+    // まだ発表していない数字（2）は、これまでどおりおてつき
+    expect(applyAction(game, { role: "team", teamId: ids[0] }, { type: "stamp", number: 2 }).result?.foul).toBe(true);
+    // 一斉オープンのあとは押せる
+    game = host(game, { type: "stage:commit" });
+    expect(stamp(game, ids[0], 1).teams[0].stamps.map((st) => st.n)).toEqual([1]);
+  });
+
   it("おてつきが同じなら同着のまま", () => {
     let { game, ids } = stampGame();
     game = open(game, [1, 2, 3, 4, 5]);
@@ -498,6 +534,48 @@ describe("スタンプ方式", () => {
     view = buildView(game, GUEST);
     expect(view.teams.find((t) => t.id === ids[2])!.rank).toBe(3);
     expect(view.newWinners).toEqual([ids[2]]);
+  });
+
+  it("ビンゴした直後は確定待ち。司会者が確定すると順位が決まり、あとから同じ回にビンゴしても覆らない", () => {
+    let { game, ids } = stampGame();
+    game = open(game, [1, 2, 3, 4, 5]);
+    for (const n of [1, 2, 3, 4, 5]) game = stamp(game, ids[0], n);
+    let view = buildView(game, GUEST);
+    expect(game.status).toBe("won");
+    expect(view.winPending).toBe(true);
+    expect(view.newWinners).toEqual([ids[0]]);
+    // 参加者は確定できない
+    expect(() => act(game, { role: "team", teamId: ids[1] }, { type: "confirm" })).toThrow(/司会者だけ/);
+    game = host(game, { type: "confirm" });
+    view = buildView(game, GUEST);
+    expect(view.winPending).toBe(false);
+    expect(view.newWinners).toEqual([ids[0]]); // 確定したチームを発表する
+    expect(view.teams.find((t) => t.id === ids[0])!.rank).toBe(1);
+    // 確定のあとに同じ抽選のうちにビンゴした team2 は、おてつきが少なくても 2位（確定した順位は覆らない）
+    game = applyAction(game, { role: "team", teamId: ids[0] }, { type: "stamp", number: 6 }).game;
+    for (const n of [5, 4, 3, 2, 1]) game = stamp(game, ids[1], n);
+    view = buildView(game, GUEST);
+    expect(view.winPending).toBe(true);
+    expect(view.newWinners).toEqual([ids[1]]);
+    expect(view.teams.find((t) => t.id === ids[0])!.rank).toBe(1);
+    expect(view.teams.find((t) => t.id === ids[1])!.rank).toBe(2);
+    // 確定し忘れて「続ける」を押しても、その回は確定される
+    game = host(game, { type: "continue" });
+    expect(game.status).toBe("playing");
+    expect(buildView(game, GUEST).teams.find((t) => t.id === ids[1])!.rank).toBe(2);
+    expect(host(game, { type: "reset" }).closedRound).toBe(0);
+  });
+
+  it("終了すると、確定待ちの回も確定される。自動で開く方式では確定の操作は要らない", () => {
+    let { game, ids } = stampGame();
+    game = open(game, [1, 2, 3, 4, 5]);
+    for (const n of [1, 2, 3, 4, 5]) game = stamp(game, ids[0], n);
+    game = host(game, { type: "finish" });
+    expect(game.closedRound).toBeGreaterThan(0);
+    expect(buildView(game, GUEST).teams.find((t) => t.id === ids[0])!.rank).toBe(1);
+    const auto = started().game;
+    expect(() => host({ ...auto, status: "won" }, { type: "confirm" })).toThrow(/抽選と同時に確定/);
+    expect(buildView(auto, GUEST).winPending).toBe(false);
   });
 
   it("押し忘れた数字は、あとの回に押してもよいが、その回の到達になる", () => {

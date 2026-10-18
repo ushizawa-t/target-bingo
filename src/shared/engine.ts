@@ -186,7 +186,19 @@ export function latestWinners(game: Game): string[] {
   const last = activeDraws(game).at(-1);
   if (!last) return [];
   const { achieved } = computeStandings(game);
-  return Object.keys(achieved).filter((id) => achieved[id] === last.seq);
+  const round = game.settings.markMode === "stamp" ? openRound(game) : last.seq;
+  return Object.keys(achieved).filter((id) => achieved[id] === round);
+}
+
+/**
+ * スタンプ方式で、いまスタンプを押すと記録される「回」。
+ * ふつうは最後の抽選の連番。司会者がその回の順位を確定したあとは、少しだけ後ろの回にする
+ * （確定した順位が、あとからのビンゴで覆らないように）。
+ */
+export function openRound(game: Pick<Game, "draws" | "closedRound">): number {
+  const last = activeDraws(game).at(-1)?.seq ?? 0;
+  const closed = game.closedRound ?? 0;
+  return last > closed ? last : closed + 0.001;
 }
 
 /* ------------------------------ 二人にまつわる数字 ------------------------------ */
@@ -230,6 +242,16 @@ export function quizHints(game: Pick<Game, "quizzes" | "settings" | "status">): 
   return game.quizzes
     .filter((q) => q.hint !== false && q.answer >= game.settings.min && q.answer <= game.settings.max)
     .map((q) => q.question);
+}
+
+/**
+ * 通常抽選に出さない数字: 二人にまつわる日付・数字と、クイズの正解（範囲内のもの）。
+ * これらは特殊ルールの演出と一緒に出すために取っておく。運命の数字は含めない。
+ */
+export function reservedNumbers(game: Pick<Game, "memories" | "quizzes" | "settings">): Set<number> {
+  const inRange = (n: number) => n >= game.settings.min && n <= game.settings.max;
+  const list = [...game.memories.flatMap(memoryNumbers), ...game.quizzes.map((q) => q.answer)];
+  return new Set(list.filter(inRange));
 }
 
 /** ラストスパートで選べる数字（LOVEナンバー + 記念日数字の前後） */
@@ -286,6 +308,8 @@ export function createGame(input: { title?: unknown; groomName?: unknown; brideN
     draws: [],
     stage: null,
     createdAt: Date.now(),
+    closedRound: 0,
+    lastConfirmed: null,
   };
 }
 
@@ -381,6 +405,13 @@ function parseDestiny(game: Game, groom: unknown, bride: unknown): Game["destiny
   return { groom: side(groom), bride: side(bride) };
 }
 
+/** いまの回の順位を確定する（スタンプ方式） */
+function closeRound(game: Game) {
+  const round = openRound(game);
+  game.closedRound = round;
+  game.lastConfirmed = round;
+}
+
 /** 抽選イベントを確定する。同一イベント内の到達者は同着として扱う */
 function commitDraw(game: Game, ev: Omit<DrawEvent, "seq" | "at" | "opened">): void {
   const drawn = new Set(drawnNumbers(game));
@@ -401,7 +432,7 @@ export interface Action {
 const HOST_ONLY = new Set([
   "settings", "memory:save", "memory:delete", "quiz:save", "quiz:delete", "destiny:set", "sample",
   "team:add", "team:rename", "team:hide", "team:remove", "team:unlock",
-  "start", "pause", "resume", "continue", "finish", "reopen", "reset",
+  "start", "pause", "resume", "confirm", "continue", "finish", "reopen", "reset",
   "draw", "stage:start", "stage:next", "stage:commit", "stage:cancel", "undo",
 ]);
 
@@ -633,6 +664,10 @@ export function applyAction(prev: Game, actor: Actor, action: Action): { game: G
       t.fouls ??= [];
       const now = Date.now();
       if (t.stamps.some((st) => st.n === n)) break;
+      // 特殊ルールの演出中に発表済みの数字は、一斉オープンで確定する。それまでは押せないが、おてつきにもしない
+      if (game.stage && game.stage.items.slice(0, game.stage.step).some((it) => it.number === n && it.status === "new")) {
+        fail("一斉オープンまでお待ちください。オープンと同時にスタンプされます。");
+      }
       if (!drawnNumbers(game).includes(n)) {
         // まだ出ていない数字を押したら「おてつき」。回数を数えて全員に見せ、同じ回にビンゴしたチームの順位に使う。
         // 押せない時間は設けない（全部のマスを押す作戦は、おてつきの数が会場に知られることで抑える）
@@ -640,10 +675,13 @@ export function applyAction(prev: Game, actor: Actor, action: Action): { game: G
         return { game, result: { foul: true, fouls: t.fouls.length } };
       }
       const before = latestWinners(game);
-      t.stamps.push({ n, at: now, round: activeDraws(game).at(-1)?.seq ?? 0 });
-      // この回で新しくビンゴしたチームがいれば、ゲームを止めて発表する
+      t.stamps.push({ n, at: now, round: openRound(game) });
+      // この回で新しくビンゴしたチームがいれば、ゲームを止めて「フィニッシュ」を知らせる。順位は司会者の確定で決まる
       const after = latestWinners(game);
-      if (after.some((id) => !before.includes(id))) game.status = "won";
+      if (after.some((id) => !before.includes(id))) {
+        game.status = "won";
+        game.lastConfirmed = null;
+      }
       break;
     }
     case "card:edit": {
@@ -667,12 +705,24 @@ export function applyAction(prev: Game, actor: Actor, action: Action): { game: G
       need("paused");
       game.status = "playing";
       break;
+    case "confirm": {
+      // スタンプ方式: いまの回にビンゴしたチームの順位を確定して、全員に発表する
+      need("won");
+      if (settings.markMode !== "stamp") fail("このゲームでは順位は抽選と同時に確定します。");
+      if (latestWinners(game).length === 0) fail("確定する順位がありません。");
+      closeRound(game);
+      break;
+    }
     case "continue":
       need("won");
+      // 確定し忘れたまま進めた場合も、いまの回の順位は確定させる
+      if (settings.markMode === "stamp" && latestWinners(game).length > 0) closeRound(game);
       game.status = "playing";
+      game.lastConfirmed = null;
       break;
     case "finish":
       need("playing", "paused", "won");
+      if (settings.markMode === "stamp" && game.status === "won" && latestWinners(game).length > 0) closeRound(game);
       game.status = "finished";
       game.stage = null;
       break;
@@ -684,6 +734,8 @@ export function applyAction(prev: Game, actor: Actor, action: Action): { game: G
       game.draws = [];
       game.stage = null;
       game.status = "lobby";
+      game.closedRound = 0;
+      game.lastConfirmed = null;
       for (const t of game.teams) {
         t.stamps = [];
         t.fouls = [];
@@ -697,7 +749,12 @@ export function applyAction(prev: Game, actor: Actor, action: Action): { game: G
       if (game.stage) fail("特殊ルールの演出中です。先に完了または中止してください。");
       const rest = remainingNumbers(game);
       if (rest.length === 0) fail("すべての数字が抽選済みです。");
-      const number = rest[randomInt(rest.length)];
+      // 二人の数字とクイズの正解は、特殊ルールで出すために通常抽選から外す。
+      // ほかの数字がすべて出たあとは、外していた数字も出す（ゲームが進まなくならないように）
+      const reserved = reservedNumbers(game);
+      const ordinary = rest.filter((n) => !reserved.has(n));
+      const pool = ordinary.length > 0 ? ordinary : rest;
+      const number = pool[randomInt(pool.length)];
       const notes = loveCandidates(game).find((c) => c.number === number)?.notes ?? [];
       commitDraw(game, { type: "normal", title: RULE_LABELS.normal, items: [{ number, status: "new", notes }] });
       break;
@@ -749,6 +806,7 @@ export function applyAction(prev: Game, actor: Actor, action: Action): { game: G
       for (const t of game.teams) t.stamps = (t.stamps ?? []).filter((st) => remain.has(st.n));
       // 取消後は履歴から勝敗を再計算する。直前の抽選で決まった勝利は無かったことになる
       if (game.status === "won") game.status = "playing";
+      game.lastConfirmed = null;
       break;
     }
     default:
@@ -844,7 +902,7 @@ export function buildView(game: Game, who: Actor): GameView {
     draws,
     drawn: drawnNumbers(game),
     stage,
-    newWinners: latestWinners(game),
+    ...winnerView(game, achieved),
     hints: quizHints(game),
     stampInfo: stampMode ? stampSummary(game, teams, drawn) : null,
   };
@@ -871,6 +929,20 @@ export function buildView(game: Game, who: Actor): GameView {
     };
   }
   return view;
+}
+
+/**
+ * いま発表するチームと、確定待ちかどうか。
+ * スタンプ方式でビンゴしたチームがいれば「確定待ち」。司会者が確定したあとは、確定したチームを発表する
+ */
+function winnerView(game: Game, achieved: Record<string, number>): Pick<GameView, "newWinners" | "winPending"> {
+  const pending = latestWinners(game);
+  if (game.settings.markMode !== "stamp") return { newWinners: pending, winPending: false };
+  if (game.status === "won" && pending.length > 0) return { newWinners: pending, winPending: true };
+  if (game.status === "won" && game.lastConfirmed != null) {
+    return { newWinners: Object.keys(achieved).filter((id) => achieved[id] === game.lastConfirmed), winPending: false };
+  }
+  return { newWinners: pending, winPending: false };
 }
 
 /** 最新の抽選の数字を押したチームの数と、最速で押したチーム（会場スクリーンの実況用） */

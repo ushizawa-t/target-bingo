@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { RULE_ICONS, RULE_LABELS, SPECIAL_RULES, spurtPool } from "../../shared/engine";
+import { reservedNumbers, RULE_ICONS, RULE_LABELS, SPECIAL_RULES, spurtPool } from "../../shared/engine";
 import { lockDuration } from "../../shared/timing";
 import type { DrawItem, GameView, SpecialRule, Stage } from "../../shared/types";
 import { Ball, EventShow, HistoryList, NumberBoard, Standings } from "../game";
@@ -48,6 +48,9 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
   const playing = view.status === "playing";
   const stage = host.stageFull;
   const lockMs = useDrawLock(view);
+  const reservedLeft = [...reservedNumbers({ memories: host.memories, quizzes: host.quizzes, settings: view.settings })]
+    .filter((n) => !view.drawn.includes(n))
+    .sort((a, b) => a - b);
   const locked = lockMs > 0;
 
   // 連打で同じ操作が二重に送られないよう、応答が返るまで操作を止める
@@ -113,6 +116,12 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={view.status} />
           <span className="text-sm text-mute">抽選済み <span className="font-black text-navy">{view.drawn.length}</span> / {total}</span>
+          {/* 通常抽選では出ない数字。特殊ルールで出し忘れないように残りを見せる */}
+          {reservedLeft.length > 0 && (
+            <span className="text-sm text-mute" title={`まだ出ていない二人の数字: ${reservedLeft.join("・")}`}>
+              ・まだ出ていない二人の数字 <span className="font-black text-coral-ink">残り {reservedLeft.length} 個</span>
+            </span>
+          )}
           <span className="flex-1" />
           {playing && <Button size="sm" variant="soft" onClick={() => run("pause")} disabled={busy}>⏸ 一時停止</Button>}
           {view.status === "paused" && <Button size="sm" onClick={() => run("resume")} disabled={busy}>▶ 再開</Button>}
@@ -121,7 +130,31 @@ export function ControlTab({ view, act, goto }: { view: GameView; act: Act; goto
           {view.status !== "finished" && <Button size="sm" variant="soft" onClick={finish} disabled={busy}>🏁 終了</Button>}
         </div>
 
-        {view.status === "won" && (
+        {view.status === "won" && view.winPending && (
+          // スタンプ方式: ビンゴしたチームがいる。順位はまだ暫定で、司会者の確定で決まる
+          <Panel className="animate-rise text-center ring-2 ring-coral">
+            <p className="text-pop font-display text-4xl font-black italic">BINGO!</p>
+            <p className="mt-1 text-sm text-mute">ビンゴしたチームがいます。順位はまだ暫定です</p>
+            <ol className="mx-auto mt-3 max-w-sm space-y-1.5 text-left">
+              {[...winners].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99)).map((t) => (
+                <li key={t.id} className="flex items-center gap-3 rounded-2xl bg-navy/5 px-3 py-2">
+                  <span className="w-12 shrink-0 text-sm font-black">暫定{t.rank}位</span>
+                  <span className="min-w-0 flex-1 truncate font-black">{t.name}</span>
+                  <span className="shrink-0 text-xs text-mute">おてつき {t.fouls}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-3 text-xs leading-relaxed text-mute">
+              確定するまでに同じ回でビンゴしたチームは、同時フィニッシュとしておてつきの少ない順に並びます。
+              「次の数字が出る前なら間に合いますよ！」と呼びかけてから確定するのがおすすめです。
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <Button size="lg" variant="rose" onClick={() => run("confirm")} disabled={busy}>🏆 順位を確定して発表</Button>
+            </div>
+          </Panel>
+        )}
+
+        {view.status === "won" && !view.winPending && (
           <Panel className="animate-rise text-center ring-2 ring-sun-deep">
             <p className="text-pop font-display text-4xl font-black italic">BINGO!</p>
             <p className="mt-1 text-sm text-mute">
@@ -341,7 +374,12 @@ function RuleModal({ rule, view, onClose, onStart }: {
   const [picked, setPicked] = useState<number[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
   const [base, setBase] = useState("");
-  const [destiny, setDestiny] = useState(() => destinyDraft(host.destiny));
+  // 運命の数字は何度でも発動できる。発動の画面には、まだ出ていない数字だけを最初から入れておく
+  // （前回の数字がすべて出ていれば空欄で開き、新しい数字をそのまま打てる）
+  const [destiny, setDestiny] = useState(() => {
+    const notDrawn = (list: number[]) => list.filter((n) => !view.drawn.includes(n));
+    return destinyDraft({ groom: notDrawn(host.destiny.groom), bride: notDrawn(host.destiny.bride) });
+  });
 
   const toggle = (n: number, limit: number) =>
     setPicked((p) => (p.includes(n) ? p.filter((x) => x !== n) : p.length < limit ? [...p, n] : p));
@@ -490,6 +528,9 @@ function RuleModal({ rule, view, onClose, onStart }: {
           {view.groomName}さん・{view.brideName}さんが選んだ数字（それぞれ最大3個）を一斉に発表します。ここに入力されている数字が、そのまま使われます。
         </p>
         <DestinyInputs view={view} value={destiny} onChange={setDestiny} />
+        <div className="mt-2 flex justify-end">
+          <Button size="sm" variant="ghost" onClick={() => setDestiny(destinyDraft({ groom: [], bride: [] }))}>入力欄を空にする</Button>
+        </div>
         {invalid.length > 0 && <p className="mt-2 text-sm font-bold text-danger" role="alert">{min}〜{max} の数字で入力してください（{invalid.join("・")}）</p>}
         {all.length > 0 && invalid.length === 0 && (
           <div className="mt-4 flex flex-wrap justify-center gap-3 rounded-2xl bg-navy/5 p-3 text-2xl">

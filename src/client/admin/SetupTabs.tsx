@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { RANGE_OPTIONS, RULE_ICONS, RULE_LABELS, SPECIAL_RULES } from "../../shared/engine";
 import type { GameView, Memory, SpecialRule } from "../../shared/types";
 import { Ball } from "../game";
@@ -386,8 +386,22 @@ export const destinyDraft = (saved: { groom: number[]; bride: number[] }): Desti
 });
 export const destinyNumbers = (list: string[]) => [...new Set(list.filter((v) => v.trim() !== "").map(Number))];
 
+/**
+ * 運命の数字の欄に打った内容を、2桁までの数字にする。
+ * 数字が入っている欄に打ち足して3桁以上になったときは、いま打った数字に置き換える
+ * （タップで全選択されないスマホでも、上書きのつもりで打てば新しい数字になるように）。
+ */
+export function destinyInput(raw: string, typed: string | null): string {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length <= 2) return digits;
+  const fresh = typed?.replace(/\D/g, "") ?? "";
+  return (fresh || digits).slice(-2);
+}
+
 /** 運命の数字の入力欄（新郎・新婦がそれぞれ最大3個） */
 export function DestinyInputs({ view, value, onChange }: { view: GameView; value: DestinyDraft; onChange: (next: DestinyDraft) => void }) {
+  // 欄に入って最初に打った数字は、中身を置き換える（タップで全選択されない端末でも、前の数字が残らないように）
+  const armed = useRef<string | null>(null);
   const row = (side: "groom" | "bride", name: string) => (
     <div className="flex items-center gap-2">
       <span className="w-20 shrink-0 truncate text-sm font-bold">{name}</span>
@@ -398,7 +412,21 @@ export function DestinyInputs({ view, value, onChange }: { view: GameView; value
           inputMode="numeric"
           value={v}
           aria-label={`${name}の運命の数字 ${i + 1}`}
-          onChange={(e) => onChange({ ...value, [side]: value[side].map((x, k) => (k === i ? e.target.value.replace(/\D/g, "").slice(0, 2) : x)) })}
+          // 数字が入っている欄でも、クリックしてそのまま打てば置き換わるよう、中身を全選択する
+          onFocus={(e) => {
+            armed.current = `${side}${i}`;
+            e.currentTarget.select();
+          }}
+          onClick={(e) => e.currentTarget.select()}
+          onBlur={() => (armed.current = null)}
+          onChange={(e) => {
+            const typed = (e.nativeEvent as InputEvent).data;
+            const first = armed.current === `${side}${i}`;
+            armed.current = null;
+            const fresh = typed?.replace(/\D/g, "") ?? "";
+            const next = first && fresh ? fresh.slice(-2) : destinyInput(e.target.value, typed);
+            onChange({ ...value, [side]: value[side].map((x, k) => (k === i ? next : x)) });
+          }}
           placeholder="–"
         />
       ))}

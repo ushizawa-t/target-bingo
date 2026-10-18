@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { sortStandings } from "../../shared/engine";
 import type { GameView, TeamView } from "../../shared/types";
-import { EventShow, MEDALS, MiniMask, NumberBoard, RevealOverlay, useSfx, WinnerOverlay } from "../game";
+import { CueOverlay, EventShow, MEDALS, MiniMask, NumberBoard, RevealOverlay, WinnerOverlay } from "../game";
 import { unlockAudio } from "../sound";
 import { Button, cx, FullMessage, joinUrl, Logo, PrefButtons, QR, StatusBadge } from "../ui";
 import { ROLL_MS, useGame } from "../useGame";
@@ -9,16 +9,6 @@ import { ROLL_MS, useGame } from "../useGame";
 /** 会場のスクリーンやプロジェクターに映す表示専用画面（操作はできない） */
 export function ScreenApp({ code }: { code: string }) {
   const { view, reveal, fatal } = useGame(code, { role: "guest" });
-  const play = useSfx("screen");
-
-  // 「次の演出」で数字が1つ公開されるたびに音を鳴らす
-  const step = view?.stage?.step ?? 0;
-  const prevStep = useRef(0);
-  useEffect(() => {
-    if (step > prevStep.current) play.step();
-    prevStep.current = step;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step]);
 
   if (fatal) return <FullMessage icon="🔍" title="ゲームが見つかりません">参加コード「{code}」をご確認ください。</FullMessage>;
   if (!view) return <FullMessage icon="🎯" title="接続しています…" />;
@@ -47,6 +37,8 @@ export function ScreenApp({ code }: { code: string }) {
       {view.status === "lobby" ? <Lobby view={view} /> : view.status === "finished" ? <Result view={view} /> : <Live view={view} />}
 
       <RevealOverlay reveal={reveal} view={view} scope="screen" rollMs={ROLL_MS} />
+      <CueOverlay view={view} scope="screen" />
+      {view.status !== "lobby" && <LineToasts view={view} />}
       {view.status === "won" && <WinnerOverlay view={view} scope="screen" />}
     </div>
   );
@@ -141,11 +133,12 @@ const Pill = ({ tone, children }: { tone: "ok" | "hot" | "mute"; children: React
 );
 
 /** 順位表の1行（スクリーン用に1行へ収めた形） */
-function TeamRow({ team, win }: { team: TeamView; win: number }) {
+function TeamRow({ team, win, pending }: { team: TeamView; win: number; pending?: boolean }) {
   return (
     <div className={cx("flex items-center gap-[0.6em] rounded-[0.9em] px-[0.7em] py-[0.45em]", team.rank ? "bg-sun/35 ring-1 ring-sun-deep/70" : "bg-navy/5")}>
       <span className="w-[1.8em] shrink-0 text-center text-[1.1em] leading-none font-black">
-        {team.rank ? (MEDALS[team.rank - 1] ?? `${team.rank}`) : <span className="text-[0.8em] text-mute">—</span>}
+        {/* 司会者が確定するまでは、メダルではなくフィニッシュの旗を出す */}
+        {pending ? "🏁" : team.rank ? (MEDALS[team.rank - 1] ?? `${team.rank}`) : <span className="text-[0.8em] text-mute">—</span>}
       </span>
       <span className="min-w-0 flex-1 truncate font-bold">{team.name}</span>
       {!team.rank && team.reach > 0 && <Pill tone="hot">リーチ {team.reach}</Pill>}
@@ -161,6 +154,41 @@ function TeamRow({ team, win }: { team: TeamView; win: number }) {
 }
 
 const moreTeams = (rest: number) => `ほか ${rest} チーム`;
+
+/**
+ * どこかのチームのラインがそろったら、画面の端に「〇〇 2ライン目！」と数秒出す（司会者の実況用）。
+ * 勝利に必要なライン数に届いたときは、BINGO の発表に任せて出さない。
+ */
+function LineToasts({ view }: { view: GameView }) {
+  const prev = useRef<Map<string, number> | null>(null);
+  const [toasts, setToasts] = useState<{ id: string; name: string; lines: number }[]>([]);
+  const win = view.settings.winLines;
+  const signature = view.teams.map((t) => `${t.id}:${t.lines}`).join();
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = new Map(view.teams.map((t) => [t.id, t.lines]));
+    if (!before) return;
+    const added = view.teams
+      .filter((t) => t.lines > (before.get(t.id) ?? 0) && t.lines < win)
+      .map((t) => ({ id: `${t.id}-${t.lines}-${Date.now()}`, name: t.name, lines: t.lines }));
+    if (added.length === 0) return;
+    setToasts((list) => [...list, ...added].slice(-4));
+    const ids = added.map((a) => a.id);
+    setTimeout(() => setToasts((list) => list.filter((x) => !ids.includes(x.id))), 4000);
+    // ライン数が変わった瞬間にだけ反応する
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature]);
+  if (toasts.length === 0) return null;
+  return (
+    <div className="pointer-events-none fixed right-[2.4vmin] bottom-[2.4vmin] z-20 flex flex-col items-end gap-[1vmin] text-[2.6vmin]" aria-live="polite">
+      {toasts.map((t) => (
+        <p key={t.id} className="animate-slam rounded-full bg-sun px-[1.1em] py-[0.45em] font-black text-navy shadow-[0_0.2em_0_var(--color-sun-deep),0_0.4em_1.4em_rgb(38_52_76/0.25)]">
+          🎉 {t.name} <span className="text-coral-ink">{t.lines}ライン目！</span>
+        </p>
+      ))}
+    </div>
+  );
+}
 
 const HINT_INTERVAL_MS = 7000;
 
@@ -283,7 +311,7 @@ function Live({ view }: { view: GameView }) {
         </section>
         <section className="card flex min-h-0 flex-1 flex-col rounded-[2em] p-[1.3em]">
           <h2 className="mb-[0.5em] font-black">チーム順位（{win} ラインで勝利）</h2>
-          <FitGrid items={teams} minWidth={15} maxColumns={2} keyOf={(t) => t.id} more={moreTeams} render={(t) => <TeamRow team={t} win={win} />} />
+          <FitGrid items={teams} minWidth={15} maxColumns={2} keyOf={(t) => t.id} more={moreTeams} render={(t) => <TeamRow team={t} win={win} pending={view.winPending && view.newWinners.includes(t.id)} />} />
         </section>
       </div>
     </main>
