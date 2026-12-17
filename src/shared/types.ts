@@ -22,6 +22,11 @@ export interface Quiz {
   question: string;
   answer: number;
   episode: string;
+  /**
+   * カード作成中のヒントとして、問題文を参加者へ事前に公開するか。
+   * false のときだけ非公開（未設定は公開）。正解とエピソードは、どちらの場合も発表まで渡さない。
+   */
+  hint?: boolean;
 }
 
 export interface Team {
@@ -36,6 +41,20 @@ export interface Team {
   /** true のとき、参加者・スクリーンにはチーム名を伏せて表示する */
   hidden?: boolean;
   joinedAt: number;
+  /** 自分で押したスタンプ（「自分でスタンプ」方式のときに使う） */
+  stamps: Stamp[];
+  /** おてつき（出ていない数字を押した）時刻の一覧。同じ回にビンゴしたチームの順位を決めるのに使う */
+  fouls: number[];
+}
+
+/** チームが押したスタンプ */
+export interface Stamp {
+  /** 押した数字 */
+  n: number;
+  /** 押した時刻(ms) */
+  at: number;
+  /** 押した時点で最後に有効だった抽選の連番。同じ回のうちにビンゴを押したチームは同着になる */
+  round: number;
 }
 
 export interface Note {
@@ -99,6 +118,12 @@ export interface Settings {
   showEpisodes: boolean;
   /** open: 参加者がチーム名を入力 / preset: 主催者が登録したチームから選ぶ */
   teamMode: "open" | "preset";
+  /**
+   * マスの開け方。
+   * stamp: 出た数字を参加者が自分で探して押す。押したマスだけでラインを数え、押し忘れは自動で埋めない
+   * auto: 抽選と同時に全カードの該当マスを自動で開く
+   */
+  markMode: "stamp" | "auto";
 }
 
 export interface Game {
@@ -115,6 +140,13 @@ export interface Game {
   draws: DrawEvent[];
   stage: Stage | null;
   createdAt: number;
+  /**
+   * スタンプ方式で、司会者が順位を確定した最後の「回」。これ以前の回の順位は動かない。
+   * 確定後に同じ抽選のうちにビンゴしたチームは、少しだけ後ろの回（+0.001）として扱う
+   */
+  closedRound: number;
+  /** 直前に司会者が確定して発表した回（発表の表示に使う。次へ進んだら null） */
+  lastConfirmed: number | null;
 }
 
 export type Actor = { role: "host" } | { role: "team"; teamId: string } | { role: "guest" };
@@ -134,6 +166,12 @@ export interface TeamView {
   mask: boolean[] | null;
   achievedSeq: number | null;
   rank: number | null;
+  /** 押したスタンプの数（スタンプ方式のみ。FREE は含めない） */
+  stamped: number;
+  /** おてつきの回数（スタンプ方式のみ） */
+  fouls: number;
+  /** 当たっているのに押していないマスの数。司会者には常に、それ以外にはゲーム終了後だけ渡す */
+  missed: number | null;
   /** 司会者のみ */
   token?: string;
   cells?: Cell[];
@@ -170,9 +208,24 @@ export interface GameView {
   /** 有効な抽選で開放された数字（抽選順） */
   drawn: number[];
   stage: StageView | null;
-  /** 直近の抽選で規定ライン数に到達したチーム */
+  /** 直近の抽選で規定ライン数に到達したチーム（スタンプ方式で確定後は、確定して発表したチーム） */
   newWinners: string[];
-  me?: { id: string; name: string; cells: Cell[]; confirmed: boolean };
+  /** スタンプ方式で、ビンゴしたチームがいて司会者の確定を待っている（この間は順位を「暫定」として扱う） */
+  winPending: boolean;
+  /** カード作成のヒントとして公開するクイズの問題文（参加受付中のみ。正解は含まない） */
+  hints: string[];
+  me?: {
+    id: string;
+    name: string;
+    cells: Cell[];
+    confirmed: boolean;
+    /** 押したスタンプの数字（スタンプ方式のみ） */
+    stamps: number[];
+    /** 押し忘れていた当たりの数字（ゲーム終了後の答え合わせでだけ渡す） */
+    missed: number[] | null;
+  };
+  /** 最新の抽選について、スタンプを押したチームの数と最速のチーム（スタンプ方式のみ） */
+  stampInfo: { stamped: number; fastest: { name: string; ms: number } | null } | null;
   host?: {
     memories: Memory[];
     quizzes: Quiz[];
@@ -187,17 +240,20 @@ export interface GameView {
 
 /* ------------------------------ 通信（WebSocket / REST） ------------------------------ */
 
-/** クライアント → サーバー。id は応答(ack / error)との対応付けに使う */
+/**
+ * クライアント → サーバー。rid は応答(ack / error)との対応付けに使う通信用の番号。
+ * 操作の中身には id（削除対象など）が入りうるので、衝突しない専用の名前にしている。
+ */
 export interface ClientMessage {
-  id: string;
+  rid: string;
   type: string;
   [key: string]: unknown;
 }
 
 export type ServerMessage =
   | { t: "view"; view: GameView }
-  | { t: "ack"; id: string; result?: Record<string, unknown> }
-  | { t: "error"; id?: string; message: string }
+  | { t: "ack"; rid: string; result?: Record<string, unknown> }
+  | { t: "error"; rid?: string; message: string }
   /** ゲームが削除された（以後は再接続しない） */
   | { t: "gone" };
 
@@ -220,7 +276,7 @@ export interface GameSummary {
 export interface GameResult {
   winners: string[];
   tie: boolean;
-  standings: { name: string; rank: number | null; lines: number }[];
+  standings: { name: string; rank: number | null; lines: number; fouls: number }[];
   drawn: number[];
   finishedAt: number;
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { RANGE_OPTIONS, RULE_ICONS, RULE_LABELS, SPECIAL_RULES } from "../../shared/engine";
 import type { GameView, Memory, SpecialRule } from "../../shared/types";
 import { Ball } from "../game";
@@ -27,7 +27,12 @@ export function SettingsTab({ view, act }: { view: GameView; act: Act }) {
     className: "field",
     value: text[key],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setText({ ...text, [key]: e.target.value }),
-    onBlur: () => text[key] !== view[key] && save({ [key]: text[key] }),
+    onBlur: () => {
+      const value = text[key].trim();
+      // 空欄では保存しない。入力欄を現在の値に戻して、表示と実際のずれをなくす
+      if (!value) setText({ ...text, [key]: view[key] });
+      else if (value !== view[key]) void save({ [key]: value });
+    },
   });
 
   const changeRange = async (max: number) => {
@@ -63,7 +68,7 @@ export function SettingsTab({ view, act }: { view: GameView; act: Act }) {
   };
 
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       <Panel title="基本情報">
         <div className="space-y-3">
           <Field label="タイトル"><input {...bind("title")} maxLength={40} /></Field>
@@ -82,6 +87,14 @@ export function SettingsTab({ view, act }: { view: GameView; act: Act }) {
           <Row label="勝利に必要なライン数" hint="目安: 3ラインで15〜20分">
             <Stepper value={s.winLines} min={1} max={12} unit="ライン" disabled={!lobby} onChange={(winLines) => save({ winLines })} />
           </Row>
+          <Row
+            label="マスの開け方"
+            hint={s.markMode === "stamp"
+              ? "出た数字を参加者が自分で探してスタンプ。押したマスだけでビンゴを判定します（押し忘れは自動で埋まりません）"
+              : "抽選と同時に、全カードの当たりのマスが自動で開きます"}
+          >
+            <Segmented value={s.markMode} onChange={(markMode) => save({ markMode })} disabled={!lobby} options={[{ value: "stamp", label: "自分でスタンプ" }, { value: "auto", label: "自動で開く" }]} />
+          </Row>
           <Row label="チームの登録方法" hint={s.teamMode === "open" ? "参加者が自分でチーム名を入力" : "主催者が登録したチームから選んで参加"}>
             <Segmented value={s.teamMode} onChange={(teamMode) => save({ teamMode })} options={[{ value: "open", label: "自由参加" }, { value: "preset", label: "事前登録" }]} />
           </Row>
@@ -90,7 +103,7 @@ export function SettingsTab({ view, act }: { view: GameView; act: Act }) {
       </Panel>
 
       <Panel title="特殊ルール">
-        <div className="divide-y divide-white/8">
+        <div className="divide-y divide-navy/10">
           {SPECIAL_RULES.map((r) => (
             <Toggle
               key={r}
@@ -164,7 +177,7 @@ const CATEGORIES: { label: string; kind: Memory["kind"]; title: (g: GameView) =>
 ];
 
 type MemoryDraft = Omit<Memory, "id" | "month" | "day" | "number"> & { id?: string; month: string; day: string; number: string };
-type QuizDraft = { id?: string; question: string; answer: string; episode: string };
+type QuizDraft = { id?: string; question: string; answer: string; episode: string; hint: boolean };
 
 export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
   const host = view.host!;
@@ -192,13 +205,13 @@ export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
   };
 
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       {empty && (
         <div className="lg:col-span-2">
           <Panel>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm leading-relaxed text-mute">
-                まずは <span className="font-bold text-cream">二人にまつわる日付・数字とエピソード</span> を登録しましょう。
+                まずは <span className="font-bold text-navy">二人にまつわる日付・数字とエピソード</span> を登録しましょう。
                 特殊ルールの数字はすべてここから選ばれます。
               </p>
               <Button variant="soft" onClick={() => attempt(act("sample"))}>サンプルを入れて試す</Button>
@@ -211,7 +224,7 @@ export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
         {host.memories.length === 0 && <p className="py-6 text-center text-sm text-mute">誕生日・記念日・ラッキーナンバーなどを登録します</p>}
         <ul className="space-y-2">
           {host.memories.map((m) => (
-            <li key={m.id} className="rounded-2xl bg-white/5 p-3">
+            <li key={m.id} className="rounded-2xl bg-navy/5 p-3">
               <div className="flex items-start gap-3">
                 <div className="flex shrink-0 gap-1 text-lg">
                   {(m.kind === "date" ? [...new Set([m.month, m.day])] : [m.number]).map((n) => <Ball key={n} n={n} tone={inRange(view, n) ? "gold" : "dim"} />)}
@@ -225,7 +238,7 @@ export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
                     <Badge>{m.category}</Badge>
                     {m.hideEpisode && <Badge tone="rose">エピソード非表示</Badge>}
                   </p>
-                  {m.episode && <p className={cx("mt-1.5 text-sm leading-relaxed", m.hideEpisode ? "text-mute" : "text-cream/90")}>{m.episode}</p>}
+                  {m.episode && <p className={cx("mt-1.5 text-sm leading-relaxed", m.hideEpisode ? "text-mute" : "text-navy/90")}>{m.episode}</p>}
                 </div>
                 <div className="flex shrink-0 flex-col gap-1">
                   <Button size="sm" variant="soft" onClick={() => setMemory(editMemory(m))}>編集</Button>
@@ -259,19 +272,28 @@ export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
 
         <DestinyPanel view={view} act={act} />
 
-        <Panel title={`新郎新婦クイズ（${host.quizzes.length}問）`} action={<Button size="sm" onClick={() => setQuiz({ question: "", answer: "", episode: "" })}>＋ 追加</Button>}>
+        <Panel title={`新郎新婦クイズ（${host.quizzes.length}問）`} action={<Button size="sm" onClick={() => setQuiz({ question: "", answer: "", episode: "", hint: true })}>＋ 追加</Button>}>
           {host.quizzes.length === 0 && <p className="py-4 text-center text-sm text-mute">正解が数字になるクイズを登録します</p>}
+          {host.quizzes.length > 0 && (
+            <p className="mb-3 text-xs leading-relaxed text-mute">
+              「ヒントとして公開」のクイズは、参加者がカードを作る画面に問題文が表示されます。正解とエピソードは、発表するまで参加者には見えません。
+            </p>
+          )}
           <ul className="space-y-2">
             {host.quizzes.map((q) => (
-              <li key={q.id} className="flex items-start gap-3 rounded-2xl bg-white/5 p-3">
+              <li key={q.id} className="flex items-start gap-3 rounded-2xl bg-navy/5 p-3">
                 <Ball n={q.answer} className="text-lg" tone={inRange(view, q.answer) ? "gold" : "dim"} />
                 <div className="min-w-0 flex-1">
                   <p className="font-bold">Q. {q.question}</p>
-                  {q.episode && <p className="mt-1 text-sm text-cream/85">{q.episode}</p>}
-                  {host.usedQuizIds.includes(q.id) && <Badge className="mt-1">出題済み</Badge>}
+                  {q.episode && <p className="mt-1 text-sm text-navy/85">{q.episode}</p>}
+                  <p className="mt-1.5 flex flex-wrap gap-1.5">
+                    {q.hint !== false ? <Badge tone="gold">💡 ヒントとして公開</Badge> : <Badge>当日まで非公開</Badge>}
+                    {!inRange(view, q.answer) && <Badge tone="rose">正解が範囲外</Badge>}
+                    {host.usedQuizIds.includes(q.id) && <Badge>出題済み</Badge>}
+                  </p>
                 </div>
                 <div className="flex shrink-0 flex-col gap-1">
-                  <Button size="sm" variant="soft" onClick={() => setQuiz({ ...q, answer: String(q.answer) })}>編集</Button>
+                  <Button size="sm" variant="soft" onClick={() => setQuiz({ ...q, answer: String(q.answer), hint: q.hint !== false })}>編集</Button>
                   <Button size="sm" variant="ghost" onClick={() => removeItem("quiz:delete", q.id, q.question)}>削除</Button>
                 </div>
               </li>
@@ -341,6 +363,12 @@ export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
             <Field label="エピソード（正解発表のあとに表示）">
               <textarea className="field min-h-20" value={quiz.episode} maxLength={300} onChange={(e) => setQuiz({ ...quiz, episode: e.target.value })} />
             </Field>
+            <Toggle
+              checked={quiz.hint}
+              onChange={(hint) => setQuiz({ ...quiz, hint })}
+              label="カード作成中のヒントとして公開する"
+              hint="オンにすると、参加者がカードを作る画面に問題文が表示されます。正解は発表まで伏せられます"
+            />
           </div>
         )}
       </Modal>
@@ -350,41 +378,84 @@ export function NumbersTab({ view, act }: { view: GameView; act: Act }) {
 
 const inRange = (view: GameView, n?: number) => n != null && n >= view.settings.min && n <= view.settings.max;
 
-/** 運命の数字: 新郎・新婦がそれぞれ最大3個 */
-export function DestinyPanel({ view, act }: { view: GameView; act: Act }) {
-  const saved = view.host!.destiny;
-  const pad = (list: number[]) => [0, 1, 2].map((i) => (list[i] != null ? String(list[i]) : ""));
-  const [groom, setGroom] = useState(() => pad(saved.groom));
-  const [bride, setBride] = useState(() => pad(saved.bride));
-  const dirty = pad(saved.groom).join() !== groom.join() || pad(saved.bride).join() !== bride.join();
-  const numbers = (list: string[]) => list.filter((v) => v.trim() !== "").map(Number);
+/** 運命の数字の入力欄の中身（新郎・新婦それぞれ3つ）。空欄は「未入力」 */
+export type DestinyDraft = { groom: string[]; bride: string[] };
+const padDestiny = (list: number[]) => [0, 1, 2].map((i) => (list[i] != null ? String(list[i]) : ""));
+export const destinyDraft = (saved: { groom: number[]; bride: number[] }): DestinyDraft => ({
+  groom: padDestiny(saved.groom), bride: padDestiny(saved.bride),
+});
+export const destinyNumbers = (list: string[]) => [...new Set(list.filter((v) => v.trim() !== "").map(Number))];
 
-  const save = async () => {
-    if (await attempt(act("destiny:set", { groom: numbers(groom), bride: numbers(bride) }))) toast("運命の数字を保存しました");
-  };
-  const row = (name: string, list: string[], set: (v: string[]) => void) => (
+/**
+ * 運命の数字の欄に打った内容を、2桁までの数字にする。
+ * 数字が入っている欄に打ち足して3桁以上になったときは、いま打った数字に置き換える
+ * （タップで全選択されないスマホでも、上書きのつもりで打てば新しい数字になるように）。
+ */
+export function destinyInput(raw: string, typed: string | null): string {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length <= 2) return digits;
+  const fresh = typed?.replace(/\D/g, "") ?? "";
+  return (fresh || digits).slice(-2);
+}
+
+/** 運命の数字の入力欄（新郎・新婦がそれぞれ最大3個） */
+export function DestinyInputs({ view, value, onChange }: { view: GameView; value: DestinyDraft; onChange: (next: DestinyDraft) => void }) {
+  // 欄に入って最初に打った数字は、中身を置き換える（タップで全選択されない端末でも、前の数字が残らないように）
+  const armed = useRef<string | null>(null);
+  const row = (side: "groom" | "bride", name: string) => (
     <div className="flex items-center gap-2">
       <span className="w-20 shrink-0 truncate text-sm font-bold">{name}</span>
-      {list.map((v, i) => (
+      {value[side].map((v, i) => (
         <input
           key={i}
           className="field !px-1 text-center font-black"
           inputMode="numeric"
           value={v}
           aria-label={`${name}の運命の数字 ${i + 1}`}
-          onChange={(e) => set(list.map((x, k) => (k === i ? e.target.value.replace(/\D/g, "").slice(0, 2) : x)))}
+          // 数字が入っている欄でも、クリックしてそのまま打てば置き換わるよう、中身を全選択する
+          onFocus={(e) => {
+            armed.current = `${side}${i}`;
+            e.currentTarget.select();
+          }}
+          onClick={(e) => e.currentTarget.select()}
+          onBlur={() => (armed.current = null)}
+          onChange={(e) => {
+            const typed = (e.nativeEvent as InputEvent).data;
+            const first = armed.current === `${side}${i}`;
+            armed.current = null;
+            const fresh = typed?.replace(/\D/g, "") ?? "";
+            const next = first && fresh ? fresh.slice(-2) : destinyInput(e.target.value, typed);
+            onChange({ ...value, [side]: value[side].map((x, k) => (k === i ? next : x)) });
+          }}
           placeholder="–"
         />
       ))}
     </div>
   );
   return (
+    <div className="space-y-2">
+      {row("groom", view.groomName)}
+      {row("bride", view.brideName)}
+    </div>
+  );
+}
+
+/** 運命の数字の事前登録（「二人の数字」タブ） */
+export function DestinyPanel({ view, act }: { view: GameView; act: Act }) {
+  const saved = view.host!.destiny;
+  const [draft, setDraft] = useState(() => destinyDraft(saved));
+  const groom = destinyNumbers(draft.groom);
+  const bride = destinyNumbers(draft.bride);
+  // 入力欄の位置ではなく、数字の中身が保存済みと違うときだけ「未保存」とみなす
+  const dirty = groom.join() !== saved.groom.join() || bride.join() !== saved.bride.join();
+
+  const save = async () => {
+    if (await attempt(act("destiny:set", { groom, bride }))) toast("運命の数字を保存しました");
+  };
+  return (
     <Panel title="運命の数字（新郎・新婦がそれぞれ最大3個）" action={<Button size="sm" onClick={save} disabled={!dirty}>保存</Button>}>
-      <div className="space-y-2">
-        {row(view.groomName, groom, setGroom)}
-        {row(view.brideName, bride, setBride)}
-      </div>
-      <p className="mt-2 text-xs text-mute">当日その場で選んでもらう場合は、発動の直前にここへ入力します。</p>
+      <DestinyInputs view={view} value={draft} onChange={setDraft} />
+      <p className="mt-2 text-xs text-mute">当日その場で選んでもらう場合は、空のままで構いません。発動するときの画面で入力できます。</p>
     </Panel>
   );
 }

@@ -52,8 +52,8 @@ function HostGame({ code, passcodeSet }: { code: string; passcodeSet: boolean })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
 
-  if (fatal === "unauthorized") return <FullMessage icon="🔒" title="パスコードが変更されました"><a href="/admin" className="font-bold text-gold underline">ログインし直す</a></FullMessage>;
-  if (fatal) return <FullMessage icon="🔍" title="ゲームが見つかりません"><a href="/admin" className="font-bold text-gold underline">ゲーム一覧へ戻る</a></FullMessage>;
+  if (fatal === "unauthorized") return <FullMessage icon="🔒" title="パスコードが変更されました"><a href="/admin" className="font-bold text-navy underline">ログインし直す</a></FullMessage>;
+  if (fatal) return <FullMessage icon="🔍" title="ゲームが見つかりません"><a href="/admin" className="font-bold text-navy underline">ゲーム一覧へ戻る</a></FullMessage>;
   if (!view?.host) return <FullMessage icon="🎯" title="接続しています…" />;
 
   const current = tab ?? defaultTab(view);
@@ -67,23 +67,23 @@ function HostGame({ code, passcodeSet }: { code: string; passcodeSet: boolean })
           <h1 className="truncate font-black">{view.title}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="text-sm text-mute">参加コード <span className="font-display text-lg tracking-widest text-gold">{view.code}</span></span>
+          <span className="text-sm text-mute">参加コード <span className="font-display text-lg tracking-widest text-navy">{view.code}</span></span>
           <StatusBadge status={view.status} />
           <ConnectionDot connected={connected} />
           <Button size="sm" variant="soft" onClick={() => window.open(`/screen/${view.code}`, "_blank")}>📺 スクリーン表示</Button>
         </div>
       </header>
 
-      <nav className="no-scrollbar sticky top-0 z-20 -mx-3 mb-5 flex gap-1 overflow-x-auto bg-night-900/85 px-3 py-2 backdrop-blur-md sm:-mx-5 sm:px-5" aria-label="管理メニュー">
+      <nav className="no-scrollbar sticky top-0 z-20 -mx-3 mb-5 flex gap-1 overflow-x-auto bg-paper/90 px-3 py-2 backdrop-blur-md sm:-mx-5 sm:px-5" aria-label="管理メニュー">
         {TABS.map((t, i) => (
           <button
             key={t.id}
             type="button"
             aria-current={current === t.id ? "page" : undefined}
             onClick={() => setTab(t.id)}
-            className={cx("flex shrink-0 items-center gap-1.5 rounded-2xl px-3.5 py-2 text-sm font-bold whitespace-nowrap transition", current === t.id ? "bg-gold text-ink shadow" : "text-mute hover:bg-white/8 hover:text-cream")}
+            className={cx("flex shrink-0 items-center gap-1.5 rounded-2xl px-3.5 py-2 text-sm font-bold whitespace-nowrap transition", current === t.id ? "bg-sun text-navy shadow" : "text-mute hover:bg-navy/5 hover:text-navy")}
           >
-            <span className={cx("grid size-5 place-items-center rounded-full text-[11px]", current === t.id ? "bg-ink/15" : "bg-white/10")}>{i + 1}</span>
+            <span className={cx("grid size-5 place-items-center rounded-full text-[11px]", current === t.id ? "bg-navy/15" : "bg-navy/8")}>{i + 1}</span>
             <span aria-hidden>{t.icon}</span>{t.label}
             {t.id === "lobby" && view.teams.length > 0 && <span className="text-xs opacity-80">{ready}/{view.teams.length}</span>}
           </button>
@@ -126,7 +126,7 @@ function LobbyTab({ view, act }: { view: GameView; act: Act }) {
     const ok = await confirmDialog({
       title: "ゲームを開始しますか？",
       body: waiting > 0
-        ? <><span className="font-bold text-[#ff9aa5]">カード未確定のチームが {waiting} あります。</span>開始すると、未確定のチームは参加できず、カードの編集もできなくなります。</>
+        ? <><span className="font-bold text-danger">カード未確定のチームが {waiting} あります。</span>開始すると、未確定のチームは参加できず、カードの編集もできなくなります。</>
         : `${ready} チームで開始します。開始後はカードを編集できません。`,
       ok: "開始する",
     });
@@ -138,18 +138,18 @@ function LobbyTab({ view, act }: { view: GameView; act: Act }) {
   };
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
       <Panel title="参加用QRコード">
         <div className="text-center">
           <QR text={url} className="mx-auto w-full max-w-64" />
-          <p className="text-gilded mt-3 font-display text-5xl font-black tracking-[0.2em]">{view.code}</p>
+          <p className="text-pop mt-3 font-display text-5xl font-black tracking-[0.2em]">{view.code}</p>
           <p className="mt-1 text-xs break-all text-mute">{url}</p>
           <div className="mt-3 flex flex-wrap justify-center gap-2">
             <Button size="sm" variant="soft" onClick={() => copy(url, "参加URLをコピーしました")}>URLをコピー</Button>
             <Button size="sm" variant="soft" onClick={() => window.open(`/screen/${view.code}`, "_blank")}>📺 スクリーンに映す</Button>
           </div>
           {local && (
-            <p className="mt-3 rounded-2xl bg-[#ff5a6b]/10 px-3 py-2 text-left text-xs leading-relaxed text-[#ffc2c9]">
+            <p className="mt-3 rounded-2xl bg-danger/10 px-3 py-2 text-left text-xs leading-relaxed text-danger">
               ⚠️ いまは localhost で開いているため、このQRコードは他の端末から開けません。公開URL（workers.dev など）で管理画面を開き直してください。
             </p>
           )}
@@ -159,7 +159,7 @@ function LobbyTab({ view, act }: { view: GameView; act: Act }) {
       <div className="space-y-5">
         <Panel
           title={`参加チーム（${view.teams.length}）`}
-          action={<span className="text-sm text-mute">カード確定 <span className="text-lg font-black text-gold">{ready}</span> / {view.teams.length}</span>}
+          action={<span className="text-sm text-mute">カード確定 <span className="text-lg font-black text-navy">{ready}</span> / {view.teams.length}</span>}
         >
           {view.teams.length === 0 && (
             <p className="py-8 text-center text-sm leading-relaxed text-mute">
@@ -170,7 +170,7 @@ function LobbyTab({ view, act }: { view: GameView; act: Act }) {
           )}
           <ul className="space-y-1.5">
             {view.teams.map((t) => (
-              <li key={t.id} className="flex items-center gap-3 rounded-2xl bg-white/5 px-3 py-2.5">
+              <li key={t.id} className="flex items-center gap-3 rounded-2xl bg-navy/5 px-3 py-2.5">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-bold">{t.name}</span>
                   {t.hidden && <span className="text-xs text-mute">参加者には別名で表示中</span>}
@@ -270,12 +270,12 @@ function ResultTab({ view, act }: { view: GameView; act: Act }) {
   };
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
       <div className="space-y-5">
         <Panel className="text-center">
           {winners.length > 0 ? (
             <>
-              <p className="text-gilded font-display text-4xl font-black italic">Winner</p>
+              <p className="text-pop font-display text-4xl font-black italic">Winner</p>
               <p className="mt-2 text-3xl font-black">{winners.map((t) => t.name).join(" ・ ")}</p>
               {winners.length > 1 && <Badge tone="gold" className="mt-2">{winners.length}チーム同着</Badge>}
             </>

@@ -72,8 +72,9 @@ export async function loadConfig(db: D1Database, code: string): Promise<GameConf
   const quizzes: Quiz[] = [];
   for (const e of events.results as EventRow[]) {
     const numbers = parse<number[]>(e.numbers, []);
-    const config = parse<{ question?: string; side?: "groom" | "bride" }>(e.config, {});
-    if (e.type === "quiz") quizzes.push({ id: e.id, question: config.question ?? "", answer: numbers[0], episode: e.message });
+    const config = parse<{ question?: string; hint?: boolean; side?: "groom" | "bride" }>(e.config, {});
+    // hint は後から足した項目。保存済みのクイズには無いので、無ければ公開として扱う
+    if (e.type === "quiz") quizzes.push({ id: e.id, question: config.question ?? "", answer: numbers[0], episode: e.message, hint: config.hint !== false });
     else if (config.side === "groom" || config.side === "bride") destiny[config.side] = numbers;
   }
 
@@ -128,7 +129,7 @@ export function configStatements(db: D1Database, prev: Game, next: Game): D1Prep
     const insert = "INSERT INTO special_events (id, game_code, type, numbers, message, config, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)";
     out.push(db.prepare("DELETE FROM special_events WHERE game_code = ?").bind(code));
     next.quizzes.forEach((q, i) => out.push(
-      db.prepare(insert).bind(q.id, code, "quiz", JSON.stringify([q.answer]), q.episode, JSON.stringify({ question: q.question }), i),
+      db.prepare(insert).bind(q.id, code, "quiz", JSON.stringify([q.answer]), q.episode, JSON.stringify({ question: q.question, hint: q.hint !== false }), i),
     ));
     (["groom", "bride"] as const).forEach((side, i) => out.push(
       db.prepare(insert).bind(`${code}:${side}`, code, "destiny", JSON.stringify(next.destiny[side]), "", JSON.stringify({ side }), 1000 + i),

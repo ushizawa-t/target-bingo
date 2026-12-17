@@ -1,8 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 import { applyAction, buildView, GameError } from "../src/shared/engine";
+import { drawLockRemaining, LOCKED_ACTIONS } from "../src/shared/timing";
 import {
   CLOSE_NOT_FOUND, type Actor, type Cell, type ClientMessage, type DrawEvent, type Game, type ServerMessage,
-  type Stage, type Status, type Team,
+  type Stage, type Stamp, type Status, type Team,
 } from "../src/shared/types";
 import { configStatements, loadConfig } from "./db";
 import type { Env } from "./index";
@@ -38,6 +39,12 @@ export class GameRoom extends DurableObject<Env> {
       id TEXT PRIMARY KEY, name TEXT NOT NULL, token TEXT NOT NULL,
       claimed INTEGER NOT NULL, confirmed INTEGER NOT NULL, hidden INTEGER NOT NULL, joined_at INTEGER NOT NULL)`);
     sql.exec("CREATE TABLE IF NOT EXISTS cards (team_id TEXT PRIMARY KEY, cells TEXT NOT NULL)");
+    // スタンプ方式で、各チームが押したスタンプ（後から追加したテーブル。既存のゲームでも作られる）
+    sql.exec(`CREATE TABLE IF NOT EXISTS stamps (
+      team_id TEXT NOT NULL, number INTEGER NOT NULL, at INTEGER NOT NULL, round INTEGER NOT NULL,
+      PRIMARY KEY (team_id, number))`);
+    // おてつきの時刻（後から追加したテーブル）
+    sql.exec("CREATE TABLE IF NOT EXISTS fouls (team_id TEXT NOT NULL, at INTEGER NOT NULL)");
     sql.exec(`CREATE TABLE IF NOT EXISTS draws (
       seq INTEGER PRIMARY KEY, type TEXT NOT NULL, opened TEXT NOT NULL, at INTEGER NOT NULL,
       cancelled INTEGER NOT NULL, data TEXT NOT NULL)`);
@@ -65,6 +72,16 @@ export class GameRoom extends DurableObject<Env> {
       const sql = this.ctx.storage.sql;
       this.setMeta("code", known);
 
+      const stamps = new Map<string, Stamp[]>();
+      for (const row of sql.exec("SELECT team_id, number, at, round FROM stamps ORDER BY at").toArray()) {
+        const list = stamps.get(row.team_id as string) ?? [];
+        list.push({ n: row.number as number, at: row.at as number, round: row.round as number });
+        stamps.set(row.team_id as string, list);
+      }
+      const fouls = new Map<string, number[]>();
+      for (const row of sql.exec("SELECT team_id, at FROM fouls ORDER BY at").toArray()) {
+        fouls.set(row.team_id as string, [...(fouls.get(row.team_id as string) ?? []), row.at as number]);
+      }
       const teams = sql
         .exec("SELECT t.*, c.cells FROM teams t JOIN cards c ON c.team_id = t.id ORDER BY t.rowid")
         .toArray()
@@ -73,6 +90,8 @@ export class GameRoom extends DurableObject<Env> {
           return {
             id: r.id, name: r.name, token: r.token, claimed: !!r.claimed, confirmed: !!r.confirmed,
             hidden: r.hidden ? true : undefined, joinedAt: r.joined_at, cells: JSON.parse(r.cells) as Cell[],
+            stamps: stamps.get(r.id) ?? [],
+            fouls: fouls.get(r.id) ?? [],
           };
         });
       const draws = sql
@@ -87,6 +106,8 @@ export class GameRoom extends DurableObject<Env> {
         ...config,
         status: this.meta<Status>("status", "lobby"),
         stage: this.meta<Stage | null>("stage", null),
+        closedRound: this.meta<number>("closedRound", 0),
+        lastConfirmed: this.meta<number | null>("lastConfirmed", null),
         teams,
         draws,
       };
@@ -103,6 +124,8 @@ export class GameRoom extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       if (prev.status !== next.status) this.setMeta("status", next.status);
       if (!same(prev.stage, next.stage)) this.setMeta("stage", next.stage);
+      if (prev.closedRound !== next.closedRound) this.setMeta("closedRound", next.closedRound);
+      if (prev.lastConfirmed !== next.lastConfirmed) this.setMeta("lastConfirmed", next.lastConfirmed);
 
       const before = new Map(prev.teams.map((t) => [t.id, t]));
       for (const t of next.teams) {
@@ -116,10 +139,18 @@ export class GameRoom extends DurableObject<Env> {
           t.id, t.name, t.token, +t.claimed, +t.confirmed, +!!t.hidden, t.joinedAt,
         );
         sql.exec("INSERT OR REPLACE INTO cards (team_id, cells) VALUES (?, ?)", t.id, JSON.stringify(t.cells));
+        sql.exec("DELETE FROM fouls WHERE team_id = ?", t.id);
+        for (const at of t.fouls ?? []) sql.exec("INSERT INTO fouls (team_id, at) VALUES (?, ?)", t.id, at);
+        sql.exec("DELETE FROM stamps WHERE team_id = ?", t.id);
+        for (const st of t.stamps ?? []) {
+          sql.exec("INSERT INTO stamps (team_id, number, at, round) VALUES (?, ?, ?, ?)", t.id, st.n, st.at, st.round);
+        }
       }
       for (const id of before.keys()) {
         sql.exec("DELETE FROM teams WHERE id = ?", id);
         sql.exec("DELETE FROM cards WHERE team_id = ?", id);
+        sql.exec("DELETE FROM stamps WHERE team_id = ?", id);
+        sql.exec("DELETE FROM fouls WHERE team_id = ?", id);
       }
 
       if (next.draws.length < prev.draws.length) sql.exec("DELETE FROM draws WHERE seq > ?", next.draws.length);
@@ -174,8 +205,17 @@ export class GameRoom extends DurableObject<Env> {
       if (team) attachment = { role: "team", teamId: team.id };
     }
     server.serializeAttachment(attachment);
-    // 接続（再接続）のたびに最新状態を送る
-    this.sendView(server, attachment);
+    // 復帰用リンクで入ってきた事前登録チームは、この時点で「参加済み」にする
+    const joining = attachment.role === "team" && !game.teams.find((t) => t.id === attachment.teamId)?.claimed;
+    if (joining) {
+      await this.serial(async () => {
+        if (this.game) await this.commit(applyAction(this.game, attachment, { type: "rejoin" }).game);
+      });
+      this.broadcast();
+    } else {
+      // 接続（再接続）のたびに最新状態を送る
+      this.sendView(server, attachment);
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -188,7 +228,7 @@ export class GameRoom extends DurableObject<Env> {
       return;
     }
     if (!msg || typeof msg.type !== "string") return;
-    const { id, ...action } = msg;
+    const { rid, ...action } = msg;
 
     await this.serial(async () => {
       await this.ensure();
@@ -196,6 +236,11 @@ export class GameRoom extends DurableObject<Env> {
       const actor = ws.deserializeAttachment() as Actor;
       try {
         const { game, result } = applyAction(this.game, actor, action);
+        // 前の抽選の演出が参加者の画面で流れている間は、次の抽選・演出を確定させない。
+        // 権限や状態の誤りは上で先に弾かれるので、ここに来るのは「待てば通る」操作だけ
+        if (LOCKED_ACTIONS.has(action.type) && drawLockRemaining(this.game.draws, Date.now()) > 0) {
+          throw new GameError("前の抽選の演出が終わるまで、少しお待ちください。");
+        }
         await this.commit(game);
         // 参加した接続は、以後そのチームとして扱う
         if (result?.teamId) ws.serializeAttachment({ role: "team", teamId: String(result.teamId) } satisfies Attachment);
@@ -203,10 +248,10 @@ export class GameRoom extends DurableObject<Env> {
         const draft = action.type === "card:save" && actor.role === "team" ? actor.teamId : null;
         this.broadcast(draft ? (a) => a.role === "host" || (a.role === "team" && a.teamId === draft) : undefined);
         // 最新の画面状態を届けてから応答を返す（応答を受けた時点で画面は更新済みになる）
-        this.send(ws, { t: "ack", id, result });
+        this.send(ws, { t: "ack", rid, result });
       } catch (e) {
         if (!(e instanceof GameError)) console.error(e);
-        this.send(ws, { t: "error", id, message: e instanceof GameError ? e.message : "サーバーでエラーが発生しました。" });
+        this.send(ws, { t: "error", rid, message: e instanceof GameError ? e.message : "サーバーでエラーが発生しました。" });
       }
     });
   }
